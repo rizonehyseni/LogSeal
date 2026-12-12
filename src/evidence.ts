@@ -6,7 +6,7 @@ import { config } from "./config.js";
 import { jcs, sameChecksum, sha256Hex } from "./hash.js";
 import { leafOf, readAll, type LogEntry } from "./logstore.js";
 import { registry } from "./registry.js";
-import type { AlertRecord, SealPayload } from "./state.js";
+import { leafIndex, type AlertRecord, type SealPayload } from "./state.js";
 
 /**
  * Everything an auditor or investigator needs to check an incident on their
@@ -104,7 +104,7 @@ export async function check(pkg: EvidencePackage): Promise<EvidenceCheck> {
     lines.push({
       seq: entry.seq,
       version,
-      lineMatches: !!payload && payload.leaves[entry.seq - payload.firstSeq] === leaf,
+      lineMatches: !!payload && payload.leaves[leafIndex(payload, entry.seq)] === leaf,
       batchMatchesChain: batchOk.get(version)!,
       listedInAlert: listed.some((l) => l.seq === entry.seq && l.leaf === leaf),
     });

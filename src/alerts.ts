@@ -25,17 +25,28 @@ export function observe(entry: LogEntry): void {
   failures.set(entry.ip, recent);
   if (recent.length >= config.bruteForceThreshold && !alerted.has(entry.ip)) {
     alerted.add(entry.ip);
-    void raise(entry.ip, now).catch((err) => console.error("Alert failed:", err));
+    void raise(entry.ip, now, entry.seq).catch((err) => {
+      // Let the next failed login from this IP try again.
+      alerted.delete(entry.ip);
+      console.error("Alert failed:", err);
+    });
   }
 }
 
-async function raise(ip: string, now: number): Promise<void> {
-  // The evidence must be on-chain before the alert points to it.
-  await sealPending(true);
+async function raise(ip: string, now: number, triggerSeq: number): Promise<void> {
+  // The evidence must be on-chain before the alert points to it. A failing
+  // timed seal can share this run, so retry once before giving up.
+  await sealPending(true).catch(() => sealPending(true));
 
+  // Only the failures up to the one that crossed the threshold: they are all
+  // sealed now. Later lines may still be waiting for the next seal.
   const evidenceEntries = readAll().filter(
     (e) =>
-      e.ip === ip && e.event === "auth.login" && e.outcome === "failure" && now - Date.parse(e.ts) <= config.bruteForceWindowMs,
+      e.ip === ip &&
+      e.event === "auth.login" &&
+      e.outcome === "failure" &&
+      e.seq <= triggerSeq &&
+      now - Date.parse(e.ts) <= config.bruteForceWindowMs,
   );
   const evidence: EvidenceLine[] = evidenceEntries.map((e) => ({
     seq: e.seq,

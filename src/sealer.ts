@@ -17,6 +17,7 @@ const PROFILE = {
     lastSeq: { "@id": "logseal:lastSeq", "@type": "xsd:integer" },
     count: { "@id": "logseal:count", "@type": "xsd:integer" },
     leafAlgorithm: { "@id": "logseal:leafAlgorithm", "@type": "xsd:string" },
+    seqs: { "@id": "logseal:seqs", "@container": "@list" },
     leaves: { "@id": "logseal:leaves", "@container": "@list" },
     previousChecksum: { "@id": "logseal:previousChecksum", "@type": "xsd:string" },
     sealedAt: { "@id": "logseal:sealedAt", "@type": "xsd:dateTime" },
@@ -88,6 +89,9 @@ async function sealBatch(entries: ReturnType<typeof readAll>): Promise<SealRecor
     lastSeq: entries.at(-1)!.seq,
     count: entries.length,
     leafAlgorithm: "sha256-jcs",
+    // Sequence numbers are stored, not assumed consecutive: a line lost before
+    // sealing must not shift the fingerprints of the lines after it.
+    seqs: entries.map((e) => e.seq),
     leaves: entries.map(leafOf),
     // Hash chain: each batch names the checksum of the one before it.
     previousChecksum: previous ? previous.checksum.toLowerCase() : null,

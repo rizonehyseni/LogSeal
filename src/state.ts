@@ -21,9 +21,17 @@ export interface SealPayload {
   lastSeq: number;
   count: number;
   leafAlgorithm: "sha256-jcs";
+  seqs: number[]; // sequence number of each sealed line, in the order of leaves
   leaves: string[];
   previousChecksum: string | null;
   sealedAt: string;
+}
+
+/** Position of a line's fingerprint in a sealed batch, or -1 if the batch did not seal it. */
+export function leafIndex(payload: Pick<SealPayload, "seqs" | "firstSeq" | "leaves">, seq: number): number {
+  if (Array.isArray(payload.seqs)) return payload.seqs.indexOf(seq);
+  const i = seq - payload.firstSeq; // batches sealed before seqs were recorded
+  return i >= 0 && i < payload.leaves.length ? i : -1;
 }
 
 export interface EvidenceLine {

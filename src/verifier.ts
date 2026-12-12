@@ -2,7 +2,7 @@ import { onChainChecksum, onChainVersionCount } from "./chain.js";
 import { checksumOf, sameChecksum, sha256Hex } from "./hash.js";
 import { leafOf, readAll, readFile, type LogEntry, type UnreadableLine } from "./logstore.js";
 import { registry } from "./registry.js";
-import { state, type SealPayload } from "./state.js";
+import { leafIndex, state, type SealPayload } from "./state.js";
 
 export type LineStatus = "intact" | "modified" | "deleted" | "inserted" | "reordered";
 
@@ -159,9 +159,10 @@ async function verifyBatch(
   // 2. Does every log line on disk match its sealed fingerprint?
   const lines: LineResult[] = [];
   const inRange = entries.filter((e) => e.seq >= payload!.firstSeq && e.seq <= payload!.lastSeq);
+  const seqs = payload.seqs ?? payload.leaves.map((_, i) => payload!.firstSeq + i);
   const seen = new Set<number>();
   payload.leaves.forEach((sealedLeaf, i) => {
-    const seq = payload!.firstSeq + i;
+    const seq = seqs[i];
     const matches = inRange.filter((e) => e.seq === seq);
     if (matches.length === 0) {
       lines.push({ seq, status: "deleted", sealedLeaf });
@@ -175,6 +176,8 @@ async function verifyBatch(
     // Duplicated sequence numbers are extra lines nobody sealed.
     for (const extra of matches.slice(1)) lines.push({ seq: extra.seq, status: "inserted", currentLeaf: leafOf(extra) });
   });
+  // Lines inside the batch's range whose sequence number it never sealed.
+  for (const e of inRange) if (!seqs.includes(e.seq)) lines.push({ seq: e.seq, status: "inserted", currentLeaf: leafOf(e) });
 
   const unreadable = unreadableIn(unreadableAll, payload.firstSeq, payload.lastSeq);
   const clean = lines.every((l) => l.status === "intact") && unreadable.length === 0;
@@ -226,8 +229,8 @@ export async function proofFor(seq: number): Promise<LineProof> {
 export async function checkLineProof(proof: LineProof) {
   const payload = JSON.parse(proof.batchRecord) as SealPayload;
   const leaf = leafOf(proof.entry);
-  const index = proof.entry.seq - payload.firstSeq;
-  const sealedLeaf = index >= 0 && index < payload.leaves.length ? payload.leaves[index] : null;
+  const index = leafIndex(payload, proof.entry.seq);
+  const sealedLeaf = index >= 0 ? payload.leaves[index] : null;
   const batchChecksum = "0x" + sha256Hex(proof.batchRecord);
   const chainChecksum = await onChainChecksum(proof.tarId, proof.version);
   return {

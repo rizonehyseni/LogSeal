@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { observe } from "./alerts.js";
 import { config } from "./config.js";
-import { checksumOf } from "./hash.js";
 import { append, leafOf, readAll, writeAll, type LogEntry } from "./logstore.js";
 import { sealPending } from "./sealer.js";
 import { save, state } from "./state.js";
@@ -112,8 +111,13 @@ export function forgeRecords(): { forgedVersions: number[]; registryCopyForged: 
     const leaves = lines.map(leafOf);
     if (JSON.stringify(leaves) === JSON.stringify(seal.payload.leaves)) continue;
     // Renumber is not needed: the forger keeps the range and rewrites the fingerprints.
-    seal.payload = { ...seal.payload, leaves, count: leaves.length, lastSeq: lines.at(-1)?.seq ?? seal.lastSeq };
-    seal.checksum = checksumOf(seal.payload);
+    seal.payload = {
+      ...seal.payload,
+      seqs: lines.map((e) => e.seq),
+      leaves,
+      count: leaves.length,
+      lastSeq: lines.at(-1)?.seq ?? seal.lastSeq,
+    };
     forgedVersions.push(seal.version);
 
     const receipt = receipts.find((r) => r.tarId === state.streamTarId && r.version === seal.version);

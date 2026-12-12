@@ -94,7 +94,7 @@ async function checkPackage(pkg) {
     const payload = raw ? JSON.parse(raw) : null;
     const leaf = await sha256Hex(jcs(entry));
     lines.push({ seq: entry.seq, version,
-      ok: !!payload && payload.leaves[entry.seq - payload.firstSeq] === leaf && batchOk[version] && listed.some((l) => l.seq === entry.seq && l.leaf === leaf) });
+      ok: !!payload && payload.leaves[leafIndex(payload, entry.seq)] === leaf && batchOk[version] && listed.some((l) => l.seq === entry.seq && l.leaf === leaf) });
   }
   return { rightNetwork: chainId === networkId, networkId, chainId, alertRecordOk, indicatorOk, lines,
     ok: chainId === networkId && alertRecordOk && indicatorOk && lines.length > 0 && lines.every((l) => l.ok) };
@@ -113,6 +113,13 @@ async function rpc(url, method, params) {
   return body.result;
 }
 
+// Position of a line's fingerprint in a sealed batch (-1 if not sealed there).
+function leafIndex(payload, seq) {
+  if (Array.isArray(payload.seqs)) return payload.seqs.indexOf(seq);
+  const i = seq - payload.firstSeq;
+  return i >= 0 && i < payload.leaves.length ? i : -1;
+}
+
 function parseTarId(id) {
   const m = /^urn:tar:eip155\.(\d+):(0x)?([0-9a-fA-F]{40})$/.exec(id || "");
   if (!m) throw new Error("The proof does not contain a valid TAR id.");
@@ -126,8 +133,8 @@ async function check(proof) {
   const payload = JSON.parse(proof.batchRecord);
 
   const leaf = await sha256Hex(jcs(proof.entry));
-  const index = proof.entry.seq - payload.firstSeq;
-  const sealedLeaf = index >= 0 && index < payload.leaves.length ? payload.leaves[index] : null;
+  const index = leafIndex(payload, proof.entry.seq);
+  const sealedLeaf = index >= 0 ? payload.leaves[index] : null;
   const batchChecksum = "0x" + (await sha256Hex(proof.batchRecord));
 
   const networkId = parseInt(await rpc(url, "eth_chainId", []), 16);
