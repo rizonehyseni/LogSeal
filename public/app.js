@@ -19,6 +19,7 @@ let status = null;
 let report = null; // last verification result
 let selectedSeq = null;
 const partnerChecks = {}; // alert id -> verification result
+let sealCount = 0; // for the "Verifying N batches…" label
 let alertIps = new Set(); // IPs named in alerts, to mark the attacker's lines
 // Batches sealed since the page loaded: highlighted briefly when they appear.
 let knownVersions = null;
@@ -37,7 +38,8 @@ function renderStatus() {
     svc(`Chain ${status.chain.chainId ?? ""}`, status.chain.chainId !== null) +
     (status.bcbcti.enabled ? svc("BCBCTI", status.bcbcti.up) : "");
   $("traffic").textContent = status.trafficRunning ? "Stop traffic" : "Start traffic";
-  for (const id of ["traffic", "attack", "hide", "forge", "reset"]) $(id).hidden = !status.demoControls;
+  $("demo-bar").hidden = !status.demoControls;
+  document.body.classList.toggle("with-demo-bar", status.demoControls);
   const link = $("tar-link");
   if (status.streamTarId) {
     link.textContent = short(status.streamTarId.split(":").pop(), 8);
@@ -84,7 +86,15 @@ function renderLogs(logs) {
     $("log-rows").innerHTML = `<tr class="empty"><td colspan="7">No log lines yet. Start traffic to begin.</td></tr>`;
     return;
   }
-  $("log-rows").innerHTML = [...logRows, ...deletedRows]
+  // Show each deleted line where it used to be: before the first remaining
+  // line with a lower sequence number (rows are newest first).
+  const display = [...logRows];
+  for (const d of deletedRows) {
+    const at = display.findIndex((r) => !r.deleted && r.seq < d.seq);
+    if (at === -1) display.push(d);
+    else display.splice(at, 0, d);
+  }
+  $("log-rows").innerHTML = display
     .map((r) => {
       if (r.deleted) {
         return `<tr class="deleted" data-seq="${r.seq}"><td>${r.seq}</td><td colspan="6">Sealed line deleted from the log file</td></tr>`;
@@ -124,7 +134,7 @@ function renderSeals(seals) {
         const link = s.version > 1 ? `<span class="link ${b && !b.chainLinkOk && b.status !== "record-altered" ? "broken" : ""}" aria-hidden="true"></span>` : "";
         return `<li class="${[bad ? "bad" : "", isFresh(s.version) ? "fresh" : ""].join(" ")}">
           <span class="v">v${s.version}</span>
-          <span><span>Lines ${s.firstSeq}–${s.lastSeq}</span><br><span class="sum" title="${s.checksum}">${short(s.checksum.toLowerCase(), 14)}</span></span>
+          <span><span>${s.firstSeq === s.lastSeq ? `Line ${s.firstSeq}` : `Lines ${s.firstSeq}–${s.lastSeq}`}</span><br><span class="sum" title="${s.checksum}">${short(s.checksum.toLowerCase(), 14)}</span></span>
           <span class="state ${b ? (bad ? "bad" : "ok") : ""}">${state}</span>${link}</li>`;
       })
       .join("") || `<li><span></span><span class="muted">Nothing sealed yet.</span><span></span></li>`;
@@ -259,6 +269,7 @@ async function refresh() {
     const versions = seals.map((x) => x.version);
     if (knownVersions) for (const v of versions) if (!knownVersions.has(v)) freshUntil.set(v, Date.now() + FRESH_MS);
     knownVersions = new Set(versions);
+    sealCount = seals.length;
     renderLogs(logs);
     renderSeals(seals);
     renderAlerts(alerts);
@@ -277,40 +288,80 @@ async function refreshStatus() {
   }
 }
 
-async function action(button, fn) {
+// In-page notice instead of browser pop-ups.
+let noticeTimer = null;
+function notice(message, kind = "info") {
+  const el = $("notice");
+  el.textContent = message;
+  el.className = `notice ${kind}`;
+  el.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => (el.hidden = true), kind === "error" ? 8000 : 5000);
+}
+
+// Runs a button's action with a progress label, then refreshes the page.
+async function action(button, busyLabel, fn) {
+  const label = button.textContent;
   button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  if (busyLabel) button.textContent = typeof busyLabel === "function" ? busyLabel() : busyLabel;
   try {
     await fn();
   } catch (err) {
-    alert(err.message);
+    notice(err.message, "error");
   } finally {
     button.disabled = false;
+    button.removeAttribute("aria-busy");
+    button.textContent = label;
     await Promise.all([refresh(), refreshStatus()]);
   }
 }
 
-$("traffic").onclick = (e) => action(e.target, () => api("/traffic", { method: "POST", body: { on: !status?.trafficRunning } }));
-$("attack").onclick = (e) => action(e.target, () => api("/attack", { method: "POST" }));
-$("hide").onclick = (e) => action(e.target, () => api("/tamper", { method: "POST", body: { mode: "hide-tracks" } }));
-$("forge").onclick = (e) => action(e.target, () => api("/tamper", { method: "POST", body: { mode: "forge-records" } }));
+$("traffic").onclick = (e) =>
+  action(e.target, null, () => api("/traffic", { method: "POST", body: { on: !status?.trafficRunning } }));
+$("attack").onclick = (e) =>
+  action(e.target, "Attacking…", async () => {
+    await api("/attack", { method: "POST" });
+    notice("Brute-force attack started against the admin account.");
+  });
+$("hide").onclick = (e) =>
+  action(e.target, "Editing…", async () => {
+    const r = await api("/tamper", { method: "POST", body: { mode: "hide-tracks" } });
+    const done = [];
+    if (r.modified.length) done.push(`changed ${lines(r.modified)}`);
+    if (r.deleted.length) done.push(`deleted ${lines(r.deleted)}`);
+    notice(done.length ? `The attacker ${done.join(" and ")} in the log file.` : "No attacker lines left to edit.");
+  });
+$("forge").onclick = (e) =>
+  action(e.target, "Rewriting…", async () => {
+    const r = await api("/tamper", { method: "POST", body: { mode: "forge-records" } });
+    notice(
+      r.forgedVersions.length
+        ? `The attacker rewrote the stored record of batch ${r.forgedVersions.join(", ")}${r.registryCopyForged ? " in LogSeal and in the Registry" : " in LogSeal"}.`
+        : "No edited lines to cover up. Edit the log file first.",
+    );
+  });
 $("verify").onclick = (e) =>
-  action(e.target, async () => {
+  action(e.target, () => `Verifying ${sealCount === 1 ? "1 batch" : `${sealCount} batches`}…`, async () => {
     // Verification only reads; it never seals or changes anything.
     report = await api("/verify", { method: "POST" });
   });
 $("reset").onclick = (e) =>
-  action(e.target, async () => {
+  action(e.target, null, async () => {
     if (!confirm("Start a new log stream? The current log and its seals are cleared from this dashboard.")) return;
     await api("/reset", { method: "POST" });
     report = null;
-    selectedSeq = null;
-    $("proof-panel").hidden = true;
+    closeProof();
     Object.keys(partnerChecks).forEach((k) => delete partnerChecks[k]);
   });
-$("proof-close").onclick = () => {
+function closeProof() {
   $("proof-panel").hidden = true;
   selectedSeq = null;
-};
+}
+$("proof-close").onclick = closeProof;
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("proof-panel").hidden) closeProof();
+});
 $("log-rows").addEventListener("click", (e) => {
   const tr = e.target.closest("tr[data-seq]");
   if (tr && !tr.classList.contains("deleted") && tr.dataset.status !== "inserted") showProof(Number(tr.dataset.seq));
