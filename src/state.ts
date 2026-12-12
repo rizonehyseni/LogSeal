@@ -42,6 +42,7 @@ export interface AlertRecord {
   statusId?: string;
   tarId?: string;
   tarVersion?: number;
+  evidencePackage?: boolean; // captured to data/evidence/<id>.json
   error?: string;
 }
 

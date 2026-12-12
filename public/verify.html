@@ -34,7 +34,7 @@
 <body>
 <main>
   <h1>Check a LogSeal proof</h1>
-  <p class="muted">This page checks a single-line proof file using only the blockchain. It does not contact LogSeal or the Registry, and the file never leaves your browser.</p>
+  <p class="muted">This page checks a line proof or an incident evidence package using only the blockchain. It does not contact LogSeal or the Registry, and the file never leaves your browser.</p>
 
   <section class="panel">
     <label for="rpc">Blockchain RPC endpoint</label>
@@ -44,7 +44,7 @@
 
   <section class="panel">
     <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a proof file">
-      Drop a <span style="font-family:var(--mono)">.proof.json</span> file here, or click to choose one
+      Drop a proof or evidence file here, or click to choose one
     </div>
     <input type="file" id="file" accept=".json,application/json" hidden />
   </section>
@@ -63,6 +63,41 @@ function jcs(v) {
   if (Array.isArray(v)) return "[" + v.map(jcs).join(",") + "]";
   return "{" + Object.keys(v).sort().filter((k) => v[k] !== undefined)
     .map((k) => JSON.stringify(k) + ":" + jcs(v[k])).join(",") + "}";
+}
+
+async function sha256B64(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return btoa(String.fromCharCode(...new Uint8Array(buf)));
+}
+
+async function chainChecksum(url, tarId, version) {
+  const { contract } = parseTarId(tarId);
+  const data = GET_CHECKSUM + (version - 1).toString(16).padStart(64, "0");
+  return (await rpc(url, "eth_call", [{ to: contract, data }, "latest"])).toLowerCase();
+}
+
+// Incident evidence package: the alert record, its indicator, and each evidence line.
+async function checkPackage(pkg) {
+  const url = document.getElementById("rpc").value.trim();
+  const { chainId } = parseTarId(pkg.alert.tarId);
+  const networkId = parseInt(await rpc(url, "eth_chainId", []), 16);
+  const alertRecordOk = "0x" + (await sha256Hex(pkg.alert.record)) === await chainChecksum(url, pkg.alert.tarId, pkg.alert.version);
+  const record = JSON.parse(pkg.alert.record);
+  const anchored = (record.bundle?.objects || []).find((o) => o.type === "artifact")?.hashes?.["SHA-256"];
+  const indicatorOk = anchored === (await sha256B64(jcs(pkg.alert.indicator)));
+  const listed = pkg.alert.indicator.x_logseal_evidence?.lines || [];
+  const batchOk = {};
+  const lines = [];
+  for (const { version, entry } of pkg.lines) {
+    const raw = pkg.batches[version];
+    if (!(version in batchOk)) batchOk[version] = !!raw && "0x" + (await sha256Hex(raw)) === await chainChecksum(url, pkg.streamTarId, version);
+    const payload = raw ? JSON.parse(raw) : null;
+    const leaf = await sha256Hex(jcs(entry));
+    lines.push({ seq: entry.seq, version,
+      ok: !!payload && payload.leaves[entry.seq - payload.firstSeq] === leaf && batchOk[version] && listed.some((l) => l.seq === entry.seq && l.leaf === leaf) });
+  }
+  return { rightNetwork: chainId === networkId, networkId, chainId, alertRecordOk, indicatorOk, lines,
+    ok: chainId === networkId && alertRecordOk && indicatorOk && lines.length > 0 && lines.every((l) => l.ok) };
 }
 
 async function sha256Hex(text) {
@@ -111,6 +146,7 @@ async function handle(file) {
   out.innerHTML = `<p class="muted">Checking…</p>`;
   try {
     const proof = JSON.parse(await file.text());
+    if (proof.format === "logseal-evidence/v1") return showPackage(proof, await checkPackage(proof));
     const r = await check(proof);
     const ok = r.lineMatches && r.batchMatchesChain && r.rightNetwork;
     const li = (pass, text) => `<li class="${pass ? "" : "fail"}">${text}</li>`;
@@ -137,6 +173,26 @@ async function handle(file) {
     out.innerHTML = `<div class="verdict bad">${esc(err.message)}</div>
       <p class="muted" style="margin-top:10px">If the RPC endpoint is unreachable, check the address above and that the chain is running.</p>`;
   }
+}
+
+function showPackage(pkg, r) {
+  const li = (pass, text) => `<li class="${pass ? "" : "fail"}">${text}</li>`;
+  document.getElementById("result").innerHTML = `
+    <div class="verdict ${r.ok ? "ok" : "bad"}">${r.ok
+      ? `The evidence for “${esc(pkg.alert.indicator.name)}” checks out.`
+      : "This evidence package does not check out."}</div>
+    <ul class="checks">
+      ${li(r.rightNetwork, `RPC endpoint is on chain ${r.networkId}, the chain named in the TAR ids (${r.chainId})`)}
+      ${li(r.alertRecordOk, "The alert record matches its on-chain checksum")}
+      ${li(r.indicatorOk, "The threat indicator matches the hash anchored by BCBCTI")}
+      ${r.lines.map((l) => li(l.ok, `Line ${l.seq}: named in the alert and sealed in batch ${l.version}`)).join("")}
+    </ul>
+    <pre>${esc(pkg.lines.map((l) => JSON.stringify(l.entry)).join("\n"))}</pre>
+    <dl>
+      <dt>Alert TAR</dt><dd>${esc(pkg.alert.tarId)}</dd>
+      <dt>Log stream TAR</dt><dd>${esc(pkg.streamTarId)}</dd>
+      <dt>Captured</dt><dd>${esc(pkg.capturedAt)}</dd>
+    </dl>`;
 }
 
 const drop = document.getElementById("drop");

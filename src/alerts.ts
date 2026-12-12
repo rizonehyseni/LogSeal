@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import * as bcbcti from "./bcbcti.js";
+import * as evidencePackage from "./evidence.js";
 import { config } from "./config.js";
 import { leafOf, readAll, type LogEntry } from "./logstore.js";
 import { exclusive } from "./registry.js";
@@ -86,6 +87,15 @@ async function raise(ip: string, now: number): Promise<void> {
     alert.tarId = tarId;
     alert.tarVersion = version;
     alert.status = "registered";
+    save();
+    // Keep the evidence as it is now: the package stays checkable even if the
+    // log lines are edited or deleted later.
+    try {
+      await evidencePackage.capture(alert, state.streamTarId!);
+      alert.evidencePackage = true;
+    } catch (err) {
+      console.error("Evidence package not captured:", (err as Error).message);
+    }
   } catch (err) {
     alert.status = "failed";
     alert.error = (err as Error).message;

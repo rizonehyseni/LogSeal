@@ -13,6 +13,7 @@
     "dev": "tsx watch src/server.ts",
     "verify": "tsx src/cli/verify.ts",
     "verify-proof": "tsx src/cli/verify-proof.ts",
+    "verify-evidence": "tsx src/cli/verify-evidence.ts",
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },

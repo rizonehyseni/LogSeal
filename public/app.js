@@ -163,6 +163,7 @@ function renderAlerts(alerts) {
         </dl>
         ${a.error ? `<p class="flag">${esc(a.error)}</p>` : ""}
         ${a.status === "registered" ? `<button class="small" data-partner="${esc(a.id)}">Verify as partner</button>` : ""}
+        ${a.evidencePackage ? `<a class="small" style="margin-left:10px" href="/api/alerts/${encodeURIComponent(a.id)}/evidence" download>Download evidence package</a>` : ""}
         ${check ? renderPartnerCheck(check) : ""}
       </div>`;
     })

@@ -3,6 +3,7 @@ import path from "node:path";
 import QRCode from "qrcode";
 import { resetDetector, verifyAlert } from "./alerts.js";
 import * as bcbcti from "./bcbcti.js";
+import * as evidence from "./evidence.js";
 import { chainId, explorerAddressUrl, onChainVersionCount } from "./chain.js";
 import { config } from "./config.js";
 import { clear, leafOf, readAll } from "./logstore.js";
@@ -86,6 +87,15 @@ app.get(
 );
 
 app.post("/api/alerts/:id/verify", wrap(async (req, res) => res.json(await verifyAlert(String(req.params.id)))));
+
+// Incident evidence package, captured when the alert was registered.
+// Check it with `npm run verify-evidence -- <file>` or on /verify.html.
+app.get("/api/alerts/:id/evidence", (req, res) => {
+  const pkg = evidence.load(String(req.params.id));
+  if (!pkg) return res.status(404).json({ error: "No evidence package for this alert" });
+  const ip = String(pkg.alert.indicator.name ?? "alert").split(" ").pop();
+  res.attachment(`logseal-evidence-${ip}.json`).json(pkg);
+});
 
 // Demo controls change or erase data, so they can be switched off.
 const demoOnly = (_req: Request, res: Response, next: NextFunction) =>

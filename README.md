@@ -39,6 +39,18 @@ npm run verify-proof -- logseal-line-42.proof.json
 
 Or open http://localhost:3000/verify.html and drop the file in. That page is a single self-contained HTML file: it computes the fingerprints in the browser and reads the checksum from the TAR contract over JSON-RPC, without contacting LogSeal or the Registry. It can be hosted anywhere or opened by an auditor on their own machine.
 
+### Incident evidence package
+
+When an alert is registered, LogSeal also captures an evidence package: the STIX indicator, the alert's TAR record, the original evidence lines and the batch records they were sealed in. Download it from the alert with **Download evidence package**. It is what a company hands to an auditor or investigator after an incident.
+
+The package is captured at detection time, so it stays valid even if the attacker later edits or deletes those lines from the log. Check it against the chain, without LogSeal or the Registry:
+
+```bash
+npm run verify-evidence -- logseal-evidence-203.0.113.66.json
+```
+
+or drop it into http://localhost:3000/verify.html. The check confirms that the alert record matches its on-chain checksum, the indicator matches the hash BCBCTI anchored, and every evidence line is named in the alert and sealed in a batch that matches its on-chain checksum.
+
 The full check also runs without the dashboard:
 
 ```bash
@@ -138,10 +150,12 @@ src/
   registry.ts    Registry API client with a single write queue
   bcbcti.ts      TAXII 2.1 client and STIX object verification
   alerts.ts      brute-force detection and evidence-backed alerts
+  evidence.ts    incident evidence packages: capture and chain-only check
   logstore.ts    append-only JSON lines log with salted entries
   simulate.ts    simulated traffic, attack and tampering
   cli/verify.ts        command-line verifier
-  cli/verify-proof.ts  checks a single-line proof file against the chain
+  cli/verify-proof.ts     checks a single-line proof file against the chain
+  cli/verify-evidence.ts  checks an incident evidence package against the chain
 test/            integration tests against the Registry API and chain
 public/          dashboard (plain HTML, CSS and JavaScript)
 docker-compose.yml
