@@ -3,13 +3,13 @@ import path from "node:path";
 import QRCode from "qrcode";
 import { resetDetector, verifyAlert } from "./alerts.js";
 import * as bcbcti from "./bcbcti.js";
-import { chainId, explorerAddressUrl } from "./chain.js";
+import { chainId, explorerAddressUrl, onChainVersionCount } from "./chain.js";
 import { config } from "./config.js";
 import { clear, leafOf, readAll } from "./logstore.js";
 import { registry } from "./registry.js";
 import { ensureProfile, lastSealedSeq, sealIfDue, sealPending } from "./sealer.js";
 import { forgeRecords, hideTracks, runAttack, startTraffic, stopTraffic, trafficRunning } from "./simulate.js";
-import { resetStream, state } from "./state.js";
+import { resetStream, save, state } from "./state.js";
 import { checkLineProof, proofFor, verifyAll } from "./verifier.js";
 
 const app = express();
@@ -142,8 +142,8 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 app.listen(config.port, config.host, async () => {
   console.log(`LogSeal on http://${config.host}:${config.port}`);
   console.log(`Registry ${config.registryUrl} | chain ${config.chainRpc} | BCBCTI ${config.bcbctiUrl}`);
-  setInterval(() => void sealIfDue().catch((err) => console.error("Timed seal failed:", err.message)), 5000);
   try {
+    await forgetUnknownTars();
     const id = await ensureProfile();
     console.log(`TAR profile: ${id}`);
   } catch (err) {
@@ -152,4 +152,33 @@ app.listen(config.port, config.host, async () => {
     console.error(`Cannot reach the Registry at ${config.registryUrl} (${reason}).`);
     console.error("Check that `docker compose ps` shows registry-api running, then restart LogSeal.");
   }
+  setInterval(() => void sealIfDue().catch((err) => console.error("Timed seal failed:", err.message)), 5000);
 });
+
+/**
+ * LogSeal's state names TARs from an earlier run. If the Registry or the chain
+ * no longer has them (for example after the Docker stack was recreated),
+ * start a new stream instead of failing on every write.
+ */
+async function forgetUnknownTars(): Promise<void> {
+  const exists = async (tarId: string) => {
+    try {
+      await registry.latest(tarId);
+      await onChainVersionCount(tarId);
+      return true;
+    } catch (err) {
+      if ((err as Error).message.includes("failed: 404") || (err as { code?: string }).code === "BAD_DATA") return false;
+      throw err;
+    }
+  };
+  if (state.streamTarId && !(await exists(state.streamTarId))) {
+    console.warn(`Stream TAR ${state.streamTarId} is not in this Registry or chain. Starting a new log stream.`);
+    clear();
+    resetStream();
+    resetDetector();
+  }
+  if (state.profileTarId && !(await exists(state.profileTarId))) {
+    state.profileTarId = null;
+    save();
+  }
+}
