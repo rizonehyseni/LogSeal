@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LogSeal proof check</title>
+  <style>
+    :root { --bg:#0e1116; --panel:#161b22; --line:#262d36; --text:#e6edf3; --muted:#8b949e; --ok:#3fb950; --bad:#f85149; --accent:#58a6ff; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 16px 48px; }
+    h1 { font-size: 24px; margin: 0 0 6px; }
+    p { margin: 0 0 12px; }
+    .muted { color: var(--muted); }
+    .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:16px; margin-top:16px; }
+    label { display:block; font-size:13px; color:var(--muted); margin-bottom:6px; }
+    input[type=text] { width:100%; font:14px var(--mono); color:var(--text); background:#0b0e13; border:1px solid var(--line); border-radius:6px; padding:8px 10px; }
+    .drop { border:1px dashed #3a424d; border-radius:8px; padding:28px 16px; text-align:center; cursor:pointer; }
+    .drop.over { border-color: var(--accent); background: rgba(88,166,255,.08); }
+    .verdict { font-size:18px; font-weight:600; padding:12px 14px; border-radius:8px; border:1px solid; }
+    .verdict.ok { border-color:var(--ok); background:rgba(63,185,80,.12); }
+    .verdict.bad { border-color:var(--bad); background:rgba(248,81,73,.13); }
+    ul.checks { list-style:none; padding:0; margin:12px 0 0; }
+    ul.checks li { padding:3px 0; }
+    ul.checks li::before { content:"✓ "; color:var(--ok); font-weight:700; }
+    ul.checks li.fail::before { content:"✗ "; color:var(--bad); }
+    dl { display:grid; grid-template-columns:150px minmax(0,1fr); gap:4px 12px; font-size:13px; margin:12px 0 0; }
+    dt { color:var(--muted); }
+    dd { margin:0; font-family:var(--mono); overflow-wrap:anywhere; }
+    pre { margin:12px 0 0; padding:10px; background:#0b0e13; border:1px solid var(--line); border-radius:6px; font:12px/1.45 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; }
+    @media (max-width:560px) { dl { grid-template-columns:1fr; } dt { margin-top:6px; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Check a LogSeal proof</h1>
+  <p class="muted">This page checks a single-line proof file using only the blockchain. It does not contact LogSeal or the Registry, and the file never leaves your browser.</p>
+
+  <section class="panel">
+    <label for="rpc">Blockchain RPC endpoint</label>
+    <input type="text" id="rpc" value="http://localhost:8545" spellcheck="false" />
+    <p class="muted" style="margin-top:8px;font-size:13px">Local stack: http://localhost:8545. Etherlink Shadownet: https://node.shadownet.etherlink.com</p>
+  </section>
+
+  <section class="panel">
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a proof file">
+      Drop a <span style="font-family:var(--mono)">.proof.json</span> file here, or click to choose one
+    </div>
+    <input type="file" id="file" accept=".json,application/json" hidden />
+  </section>
+
+  <section class="panel" id="result" hidden></section>
+</main>
+
+<script>
+// getChecksum(uint256) on the TAR contract
+const GET_CHECKSUM = "0x4c9c2757";
+
+// RFC 8785 JSON Canonicalization Scheme. Object keys sorted by UTF-16 code
+// units; strings and numbers serialised as ECMAScript JSON.stringify does.
+function jcs(v) {
+  if (v === null || typeof v !== "object") return JSON.stringify(v);
+  if (Array.isArray(v)) return "[" + v.map(jcs).join(",") + "]";
+  return "{" + Object.keys(v).sort().filter((k) => v[k] !== undefined)
+    .map((k) => JSON.stringify(k) + ":" + jcs(v[k])).join(",") + "}";
+}
+
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function rpc(url, method, params) {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+  const body = await res.json();
+  if (body.error) throw new Error(body.error.message || "RPC error");
+  return body.result;
+}
+
+function parseTarId(id) {
+  const m = /^urn:tar:eip155\.(\d+):(0x)?([0-9a-fA-F]{40})$/.exec(id || "");
+  if (!m) throw new Error("The proof does not contain a valid TAR id.");
+  return { chainId: Number(m[1]), contract: "0x" + m[3] };
+}
+
+async function check(proof) {
+  if (proof.format !== "logseal-line-proof/v1") throw new Error("This is not a LogSeal line proof.");
+  const url = document.getElementById("rpc").value.trim();
+  const { chainId, contract } = parseTarId(proof.tarId);
+  const payload = JSON.parse(proof.batchRecord);
+
+  const leaf = await sha256Hex(jcs(proof.entry));
+  const index = proof.entry.seq - payload.firstSeq;
+  const sealedLeaf = index >= 0 && index < payload.leaves.length ? payload.leaves[index] : null;
+  const batchChecksum = "0x" + (await sha256Hex(proof.batchRecord));
+
+  const networkId = parseInt(await rpc(url, "eth_chainId", []), 16);
+  const data = GET_CHECKSUM + (proof.version - 1).toString(16).padStart(64, "0");
+  const chainChecksum = (await rpc(url, "eth_call", [{ to: contract, data }, "latest"])).toLowerCase();
+
+  return { leaf, sealedLeaf, batchChecksum, chainChecksum, chainId, networkId, contract,
+    lineMatches: leaf === sealedLeaf, batchMatchesChain: batchChecksum === chainChecksum, rightNetwork: chainId === networkId };
+}
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[c]);
+
+async function handle(file) {
+  const out = document.getElementById("result");
+  out.hidden = false;
+  out.innerHTML = `<p class="muted">Checking…</p>`;
+  try {
+    const proof = JSON.parse(await file.text());
+    const r = await check(proof);
+    const ok = r.lineMatches && r.batchMatchesChain && r.rightNetwork;
+    const li = (pass, text) => `<li class="${pass ? "" : "fail"}">${text}</li>`;
+    out.innerHTML = `
+      <div class="verdict ${ok ? "ok" : "bad"}">${ok
+        ? `Line ${proof.entry.seq} is genuine and was sealed in batch ${proof.version}.`
+        : `This proof does not check out.`}</div>
+      <ul class="checks">
+        ${li(r.rightNetwork, `RPC endpoint is on chain ${r.networkId}, the chain named in the TAR id (${r.chainId})`)}
+        ${li(r.lineMatches, "The log line matches its sealed fingerprint")}
+        ${li(r.batchMatchesChain, "The batch record matches the checksum stored in the TAR contract")}
+      </ul>
+      <pre>${esc(JSON.stringify(proof.entry, null, 2))}</pre>
+      <dl>
+        <dt>TAR</dt><dd>${esc(proof.tarId)}</dd>
+        <dt>Batch version</dt><dd>${proof.version}</dd>
+        <dt>Line fingerprint</dt><dd>${r.leaf}</dd>
+        <dt>Sealed fingerprint</dt><dd>${esc(r.sealedLeaf ?? "none at this position")}</dd>
+        <dt>Batch checksum</dt><dd>${r.batchChecksum}</dd>
+        <dt>On-chain checksum</dt><dd>${esc(r.chainChecksum)}</dd>
+      </dl>
+      <p class="muted" style="margin-top:12px;font-size:13px">The other lines of the batch appear in the proof only as salted fingerprints.</p>`;
+  } catch (err) {
+    out.innerHTML = `<div class="verdict bad">${esc(err.message)}</div>
+      <p class="muted" style="margin-top:10px">If the RPC endpoint is unreachable, check the address above and that the chain is running.</p>`;
+  }
+}
+
+const drop = document.getElementById("drop");
+const input = document.getElementById("file");
+drop.onclick = () => input.click();
+drop.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") input.click(); };
+input.onchange = () => input.files[0] && handle(input.files[0]);
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) handle(e.dataTransfer.files[0]); };
+</script>
+</body>
+</html>

@@ -37,6 +37,8 @@ Click any log line for an auditor proof: that line, its sealed fingerprint and t
 npm run verify-proof -- logseal-line-42.proof.json
 ```
 
+Or open http://localhost:3000/verify.html and drop the file in. That page is a single self-contained HTML file: it computes the fingerprints in the browser and reads the checksum from the TAR contract over JSON-RPC, without contacting LogSeal or the Registry. It can be hosted anywhere or opened by an auditor on their own machine.
+
 The full check also runs without the dashboard:
 
 ```bash
