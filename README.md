@@ -11,8 +11,8 @@ BlockJump Open Innovation Challenges 2026, Challenge 3: Cybersecurity.
 You need Docker with Docker Compose, and Node.js 20 or newer.
 
 ```bash
-git clone https://github.com/rizonehyseni/Challenge.git logseal
-cd logseal
+git clone https://github.com/rizonehyseni/LogSeal.git
+cd LogSeal
 mkdir -p data/registry          # the Registry stores its records here
 docker compose up -d            # BCBCTI, Registry API, local chain, explorer
 npm install
