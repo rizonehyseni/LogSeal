@@ -4,7 +4,9 @@ Security logs that nobody can quietly edit, and threat alerts that partners can 
 
 LogSeal seals every batch of security log lines as a version of a Tokenised Asset Record (TAR) through the Compellio Registry API. A verifier reads the checksums straight from each TAR's smart contract and names every line that was changed, deleted or inserted after sealing. When LogSeal detects a brute-force attack, it publishes a STIX 2.1 indicator through BCBCTI, and the indicator points to the sealed log lines that prove it.
 
-BlockJump Open Innovation Challenges 2026, Challenge 3: Cybersecurity.
+BlockJump Open Innovation Challenges 2026, Challenge 3: Cybersecurity. Team Snack Overflow.
+
+![LogSeal architecture](docs/architecture.png)
 
 ## Run it
 
