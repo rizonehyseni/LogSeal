@@ -36,6 +36,21 @@ export function lastSealedSeq(): number {
   return state.seals.at(-1)?.lastSeq ?? 0;
 }
 
+/**
+ * Seals a partial batch once its oldest unsealed line is older than the seal
+ * interval. Checked every few seconds by the server.
+ */
+export async function sealIfDue(now = Date.now()): Promise<void> {
+  if (config.sealIntervalMs <= 0) return;
+  const oldest = readAll()
+    .filter((e) => e.seq > lastSealedSeq())
+    .reduce<number | null>((min, e) => {
+      const t = Date.parse(e.ts);
+      return min === null || t < min ? t : min;
+    }, null);
+  if (oldest !== null && now - oldest >= config.sealIntervalMs) await sealPending(true);
+}
+
 let sealing: Promise<SealRecord | null> | null = null;
 
 /**

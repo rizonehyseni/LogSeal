@@ -25,7 +25,7 @@ The first `docker compose up` downloads the images, which takes a few minutes. T
 
 ## Demo in five steps
 
-1. **Start traffic.** Simulated staff activity is written to `data/logs/auth.log`. Every 8 lines are sealed as a new version of the stream's TAR.
+1. **Start traffic.** Simulated staff activity is written to `data/logs/auth.log`. Every 8 lines, or every 30 seconds if fewer arrive, are sealed as a new version of the stream's TAR.
 2. **Simulate attack.** Failed logins on the admin account from one IP, a successful login, a data export and a new owner account. After 5 failures LogSeal seals the evidence and sends a STIX indicator to BCBCTI. Click **Verify as partner** on the alert.
 3. **Verify against blockchain.** Every batch is checked against its on-chain checksum. All green.
 4. **Edit the log file.** The attacker makes the successful login look internal and deletes the account creation. Verify again: LogSeal names the exact lines. It also reports lines that were inserted, moved out of order, or damaged so they no longer parse.
@@ -42,6 +42,16 @@ The full check also runs without the dashboard:
 ```bash
 npm run verify      # exit code 1 if anything was tampered with
 ```
+
+## Tests
+
+With the Docker stack running:
+
+```bash
+npm test
+```
+
+The tests seal real batches through the Registry API, tamper with the log in each way the verifier knows (modified, deleted, inserted, reordered and damaged lines, a forged copy of a record, an edited proof file) and check that each one is reported. They are skipped when the Registry is not reachable.
 
 ## How it uses the Compellio Registry API
 
@@ -87,6 +97,7 @@ All settings are environment variables with working defaults for the local stack
 | `BCBCTI_URL` | `http://localhost:8080/api` | BCBCTI TAXII server |
 | `BCBCTI_ENABLED` | `true` | Set to `false` to run without BCBCTI |
 | `BATCH_SIZE` | `8` | Log lines per sealed batch |
+| `SEAL_INTERVAL_SECONDS` | `30` | Also seal a partial batch once its oldest line is this old. `0` turns it off |
 | `BRUTE_FORCE_THRESHOLD` | `5` | Failed logins from one IP that raise an alert |
 | `BRUTE_FORCE_WINDOW_SECONDS` | `60` | Window for the rule above |
 | `REGISTRY_DATA_DIR` | `data/registry` | Registry data folder, used only by the "Rewrite stored records" demo |
@@ -105,7 +116,7 @@ Then start LogSeal with `CHAIN_RPC=https://node.shadownet.etherlink.com EXPLORER
 
 ## Limits of this proof of concept
 
-- **LogSeal detects changes after a batch is sealed.** It cannot prove the logger captured every event, and it cannot stop an administrator from disabling logging before lines are sealed. Lines written after the last seal are protected once the next batch is sealed.
+- **LogSeal detects changes after a batch is sealed.** It cannot prove the logger captured every event, and it cannot stop an administrator from disabling logging before lines are sealed. New lines are protected once their batch is sealed: after 8 lines or 30 seconds, whichever comes first.
 - **The chain holds checksums, not logs.** Verification compares the Registry's stored batch record with the checksum read from the TAR contract, and each log line with its fingerprint in that record. The logs and records stay off-chain.
 - **A deleted line can be shown as sealed and missing, not recovered.** Its content is gone; the verifier reports its sequence number and sealed fingerprint.
 - **The demo chain is local**, so the proofs here are a demonstration. For outside parties to verify independently, run the Registry on a public network (see the testnet section) and share the TAR id with them.
@@ -129,6 +140,7 @@ src/
   simulate.ts    simulated traffic, attack and tampering
   cli/verify.ts        command-line verifier
   cli/verify-proof.ts  checks a single-line proof file against the chain
+test/            integration tests against the Registry API and chain
 public/          dashboard (plain HTML, CSS and JavaScript)
 docker-compose.yml
 ```

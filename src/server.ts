@@ -7,7 +7,7 @@ import { chainId, explorerAddressUrl } from "./chain.js";
 import { config } from "./config.js";
 import { clear, leafOf, readAll } from "./logstore.js";
 import { registry } from "./registry.js";
-import { ensureProfile, lastSealedSeq, sealPending } from "./sealer.js";
+import { ensureProfile, lastSealedSeq, sealIfDue, sealPending } from "./sealer.js";
 import { forgeRecords, hideTracks, runAttack, startTraffic, stopTraffic, trafficRunning } from "./simulate.js";
 import { resetStream, state } from "./state.js";
 import { checkLineProof, proofFor, verifyAll } from "./verifier.js";
@@ -142,6 +142,7 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 app.listen(config.port, config.host, async () => {
   console.log(`LogSeal on http://${config.host}:${config.port}`);
   console.log(`Registry ${config.registryUrl} | chain ${config.chainRpc} | BCBCTI ${config.bcbctiUrl}`);
+  setInterval(() => void sealIfDue().catch((err) => console.error("Timed seal failed:", err.message)), 5000);
   try {
     const id = await ensureProfile();
     console.log(`TAR profile: ${id}`);

@@ -19,8 +19,11 @@ export const config = {
   bcbctiUrl: (env.BCBCTI_URL ?? "http://localhost:8080/api").replace(/\/$/, ""),
   bcbctiCollection: env.BCBCTI_COLLECTION ?? "default",
   bcbctiEnabled: (env.BCBCTI_ENABLED ?? "true") !== "false",
-  // Number of log lines per sealed batch.
+  // A batch is sealed when it has this many lines...
   batchSize: Number(env.BATCH_SIZE ?? 8),
+  // ...or when its oldest line has waited this long, so new lines are never
+  // unprotected for more than this. 0 turns the timer off.
+  sealIntervalMs: Number(env.SEAL_INTERVAL_SECONDS ?? 30) * 1000,
   // Brute-force rule: this many failed logins from one IP within the window.
   bruteForceThreshold: Number(env.BRUTE_FORCE_THRESHOLD ?? 5),
   bruteForceWindowMs: Number(env.BRUTE_FORCE_WINDOW_SECONDS ?? 60) * 1000,
