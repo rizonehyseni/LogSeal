@@ -113,8 +113,9 @@ function renderVerdict() {
     return;
   }
   if (s.tampered === 0 && s.unreadable === 0) {
+    const checked = report.batches.reduce((n, b) => n + b.lines.length, 0);
     el.className = "verdict ok";
-    el.innerHTML = `<strong>All ${s.intact} sealed batches match the blockchain.</strong>
+    el.innerHTML = `<strong>All ${checked} sealed lines in ${s.intact} batches match the blockchain.</strong>
       <div class="detail">Checked ${time(report.checkedAt)} against ${report.onChainVersions} on-chain versions of ${esc(short(report.streamTarId.split(":").pop(), 8))}.${pendingNote()}</div>`;
     return;
   }

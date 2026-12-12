@@ -49,11 +49,13 @@ button.danger { color: #ffb3ad; border-color: #5a2a2a; }
 button.quiet { background: transparent; }
 button.small { padding: 3px 10px; font-size: 12px; }
 
-.verdict { margin: 16px 24px 0; padding: 14px 18px; border-radius: 8px; border: 1px solid; font-size: 16px; }
+.verdict { margin: 16px 24px 0; padding: 18px 22px; border-radius: 10px; border: 1px solid; font-size: 16px; }
 .verdict.ok { border-color: var(--ok); background: var(--ok-bg); }
 .verdict.bad { border-color: var(--bad); background: var(--bad-bg); }
-.verdict strong { font-size: 18px; }
-.verdict .detail { margin-top: 4px; color: var(--muted); font-size: 14px; }
+.verdict strong { font-size: 22px; font-weight: 600; }
+.verdict.ok strong { color: #7ee787; }
+.verdict.bad strong { color: #ffa198; }
+.verdict .detail { margin-top: 6px; color: var(--text); opacity: 0.8; font-size: 15px; }
 
 .grid { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; padding: 16px 24px 32px; }
 @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } }
