@@ -28,12 +28,16 @@ The first `docker compose up` downloads the images, which takes a few minutes. T
 1. **Start traffic.** Simulated staff activity is written to `data/logs/auth.log`. Every 8 lines are sealed as a new version of the stream's TAR.
 2. **Simulate attack.** Failed logins on the admin account from one IP, a successful login, a data export and a new owner account. After 5 failures LogSeal seals the evidence and sends a STIX indicator to BCBCTI. Click **Verify as partner** on the alert.
 3. **Verify against blockchain.** Every batch is checked against its on-chain checksum. All green.
-4. **Edit the log file.** The attacker makes the successful login look internal and deletes the account creation. Verify again: LogSeal names the exact lines.
+4. **Edit the log file.** The attacker makes the successful login look internal and deletes the account creation. Verify again: LogSeal names the exact lines. It also reports lines that were inserted, moved out of order, or damaged so they no longer parse.
 5. **Rewrite stored records.** The attacker, now with admin rights, also rewrites LogSeal's copy and the Registry's stored copy of the sealed batches so they match the edited log. Verify again: the stored records no longer match the checksums on the chain, which nobody can change.
 
-Click any log line for an auditor proof: that line, its sealed fingerprint and the on-chain checksum of its batch, with no other line disclosed.
+Click any log line for an auditor proof: that line, its sealed fingerprint and the on-chain checksum of its batch, with no other line disclosed. **Download proof file** saves it as JSON that anyone can check with access to the chain alone, without LogSeal or the Registry:
 
-The same check runs without the dashboard:
+```bash
+npm run verify-proof -- logseal-line-42.proof.json
+```
+
+The full check also runs without the dashboard:
 
 ```bash
 npm run verify      # exit code 1 if anything was tampered with
@@ -75,6 +79,8 @@ All settings are environment variables with working defaults for the local stack
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `3000` | Dashboard and API port |
+| `HOST` | `127.0.0.1` | Interface to listen on. Only this machine can reach the dashboard unless you change it |
+| `DEMO_CONTROLS` | `true` | Set to `false` to remove the traffic, attack, tamper and reset controls |
 | `REGISTRY_URL` | `http://localhost:6060` | Compellio Registry API |
 | `CHAIN_RPC` | `http://localhost:8545` | Chain the Registry writes to, read directly by the verifier |
 | `EXPLORER_URL` | `http://localhost:5100` | Block explorer for contract links |
@@ -99,10 +105,13 @@ Then start LogSeal with `CHAIN_RPC=https://node.shadownet.etherlink.com EXPLORER
 
 ## Limits of this proof of concept
 
+- **LogSeal detects changes after a batch is sealed.** It cannot prove the logger captured every event, and it cannot stop an administrator from disabling logging before lines are sealed. Lines written after the last seal are protected once the next batch is sealed.
+- **The chain holds checksums, not logs.** Verification compares the Registry's stored batch record with the checksum read from the TAR contract, and each log line with its fingerprint in that record. The logs and records stay off-chain.
+- **A deleted line can be shown as sealed and missing, not recovered.** Its content is gone; the verifier reports its sequence number and sealed fingerprint.
+- **The demo chain is local**, so the proofs here are a demonstration. For outside parties to verify independently, run the Registry on a public network (see the testnet section) and share the TAR id with them.
 - The log source is simulated. Everything after the log file (sealing, verification, alerts) is real.
-- The dashboard has no login, and the attack buttons are there for the demo.
+- The dashboard has no login. It listens on localhost only by default, and the demo controls can be switched off with `DEMO_CONTROLS=false`.
 - One log stream and one detection rule (brute-force logins).
-- Lines written after the last seal are not protected until the next batch is sealed.
 - Rewriting the Registry's stored records needs file access to the Registry's data folder, which the local stack provides.
 
 ## Project layout
@@ -118,7 +127,8 @@ src/
   alerts.ts      brute-force detection and evidence-backed alerts
   logstore.ts    append-only JSON lines log with salted entries
   simulate.ts    simulated traffic, attack and tampering
-  cli/verify.ts  command-line verifier
+  cli/verify.ts        command-line verifier
+  cli/verify-proof.ts  checks a single-line proof file against the chain
 public/          dashboard (plain HTML, CSS and JavaScript)
 docker-compose.yml
 ```

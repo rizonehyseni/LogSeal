@@ -5,7 +5,7 @@ import { leafOf, readAll, type LogEntry } from "./logstore.js";
 import { exclusive } from "./registry.js";
 import { sealPending } from "./sealer.js";
 import { save, state, type AlertRecord, type EvidenceLine } from "./state.js";
-import { proofFor } from "./verifier.js";
+import { checkLineProof, proofFor } from "./verifier.js";
 
 const failures = new Map<string, number[]>(); // ip -> timestamps of failed logins
 const alerted = new Set<string>();
@@ -102,11 +102,12 @@ export async function verifyAlert(id: string) {
   const evidence = [];
   for (const line of alert.evidence) {
     try {
-      const p = await proofFor(line.seq);
+      const proof = await proofFor(line.seq);
+      const p = await checkLineProof(proof);
       evidence.push({
         seq: line.seq,
         version: p.version,
-        entry: p.entry,
+        entry: proof.entry,
         sealed: p.lineMatches && p.batchMatchesChain && p.sealedLeaf === line.leaf,
         chainChecksum: p.chainChecksum,
       });

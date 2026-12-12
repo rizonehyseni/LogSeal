@@ -10,7 +10,7 @@ import { registry } from "./registry.js";
 import { ensureProfile, lastSealedSeq, sealPending } from "./sealer.js";
 import { forgeRecords, hideTracks, runAttack, startTraffic, stopTraffic, trafficRunning } from "./simulate.js";
 import { resetStream, state } from "./state.js";
-import { proofFor, verifyAll } from "./verifier.js";
+import { checkLineProof, proofFor, verifyAll } from "./verifier.js";
 
 const app = express();
 app.use(express.json());
@@ -34,6 +34,7 @@ app.get(
       streamTarId: state.streamTarId,
       streamExplorerUrl: state.streamTarId ? explorerAddressUrl(state.streamTarId) : null,
       trafficRunning: trafficRunning(),
+      demoControls: config.demoControls,
     });
   }),
 );
@@ -67,11 +68,30 @@ app.get("/api/alerts", (_req, res) => {
 
 app.post("/api/verify", wrap(async (_req, res) => res.json(await verifyAll())));
 
-app.get("/api/proof/:seq", wrap(async (req, res) => res.json(await proofFor(Number(req.params.seq)))));
+app.get(
+  "/api/proof/:seq",
+  wrap(async (req, res) => {
+    const proof = await proofFor(Number(req.params.seq));
+    res.json({ proof, check: await checkLineProof(proof) });
+  }),
+);
+
+// Self-contained proof file for an auditor; check it with `npm run verify-proof <file>`.
+app.get(
+  "/api/proof/:seq/download",
+  wrap(async (req, res) => {
+    const proof = await proofFor(Number(req.params.seq));
+    res.attachment(`logseal-line-${proof.entry.seq}.proof.json`).json(proof);
+  }),
+);
 
 app.post("/api/alerts/:id/verify", wrap(async (req, res) => res.json(await verifyAlert(String(req.params.id)))));
 
-app.post("/api/traffic", (req, res) => {
+// Demo controls change or erase data, so they can be switched off.
+const demoOnly = (_req: Request, res: Response, next: NextFunction) =>
+  config.demoControls ? next() : res.status(403).json({ error: "Demo controls are disabled (DEMO_CONTROLS=false)." });
+
+app.post("/api/traffic", demoOnly, (req, res) => {
   if (req.body?.on) startTraffic();
   else stopTraffic();
   res.json({ trafficRunning: trafficRunning() });
@@ -85,19 +105,19 @@ app.post(
   }),
 );
 
-app.post("/api/attack", (_req, res) => {
+app.post("/api/attack", demoOnly, (_req, res) => {
   void runAttack().catch((err) => console.error("Attack simulation failed:", err));
   res.status(202).json({ started: true });
 });
 
-app.post("/api/tamper", (req, res) => {
+app.post("/api/tamper", demoOnly, (req, res) => {
   const mode = req.body?.mode;
   if (mode === "hide-tracks") return res.json(hideTracks());
   if (mode === "forge-records") return res.json(forgeRecords());
   res.status(400).json({ error: "mode must be hide-tracks or forge-records" });
 });
 
-app.post("/api/reset", (_req, res) => {
+app.post("/api/reset", demoOnly, (_req, res) => {
   stopTraffic();
   clear();
   resetStream();
@@ -119,8 +139,8 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: err.message });
 });
 
-app.listen(config.port, async () => {
-  console.log(`LogSeal on http://localhost:${config.port}`);
+app.listen(config.port, config.host, async () => {
+  console.log(`LogSeal on http://${config.host}:${config.port}`);
   console.log(`Registry ${config.registryUrl} | chain ${config.chainRpc} | BCBCTI ${config.bcbctiUrl}`);
   try {
     const id = await ensureProfile();

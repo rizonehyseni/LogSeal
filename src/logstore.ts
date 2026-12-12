@@ -31,14 +31,41 @@ export function append(fields: Omit<LogEntry, "seq" | "ts" | "nonce">): LogEntry
   return entry;
 }
 
-/** Reads the log file as it is on disk now, including any edits made to it. */
+export interface UnreadableLine {
+  position: number; // 1-based line number in the file
+  afterSeq: number | null; // sequence number of the last readable line before it
+  preview: string;
+}
+
+/**
+ * Reads the log file as it is on disk now, including any edits made to it.
+ * Lines that are not valid log entries are returned separately instead of
+ * failing the read: a damaged line is evidence, not an error.
+ */
+export function readFile(): { entries: LogEntry[]; unreadable: UnreadableLine[] } {
+  const entries: LogEntry[] = [];
+  const unreadable: UnreadableLine[] = [];
+  if (!fs.existsSync(paths.logFile)) return { entries, unreadable };
+  const lines = fs.readFileSync(paths.logFile, "utf8").split("\n");
+  lines.forEach((line, i) => {
+    if (line.trim().length === 0) return;
+    try {
+      const parsed = JSON.parse(line);
+      if (parsed && typeof parsed === "object" && Number.isInteger(parsed.seq)) {
+        entries.push(parsed as LogEntry);
+        return;
+      }
+    } catch {
+      // fall through
+    }
+    unreadable.push({ position: i + 1, afterSeq: entries.at(-1)?.seq ?? null, preview: line.slice(0, 80) });
+  });
+  return { entries, unreadable };
+}
+
+/** Readable entries in file order. */
 export function readAll(): LogEntry[] {
-  if (!fs.existsSync(paths.logFile)) return [];
-  return fs
-    .readFileSync(paths.logFile, "utf8")
-    .split("\n")
-    .filter((l) => l.trim().length > 0)
-    .map((l) => JSON.parse(l) as LogEntry);
+  return readFile().entries;
 }
 
 export function writeAll(entries: LogEntry[]): void {

@@ -12,6 +12,7 @@
     "start": "tsx src/server.ts",
     "dev": "tsx watch src/server.ts",
     "verify": "tsx src/cli/verify.ts",
+    "verify-proof": "tsx src/cli/verify-proof.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

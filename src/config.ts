@@ -4,6 +4,10 @@ const env = process.env;
 
 export const config = {
   port: Number(env.PORT ?? 3000),
+  // Only this machine can reach the dashboard unless HOST is set (e.g. 0.0.0.0).
+  host: env.HOST ?? "127.0.0.1",
+  // Attack, tamper and reset buttons. Set DEMO_CONTROLS=false to remove them.
+  demoControls: (env.DEMO_CONTROLS ?? "true") !== "false",
   // Compellio Registry API (DCAP.Web). The BCBCTI compose file exposes it on 6060.
   registryUrl: (env.REGISTRY_URL ?? "http://localhost:6060").replace(/\/$/, ""),
   // JSON-RPC endpoint of the chain the Registry writes to. Used to read checksums

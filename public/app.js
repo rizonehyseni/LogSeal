@@ -29,6 +29,7 @@ function renderStatus() {
     svc(`Chain ${status.chain.chainId ?? ""}`, status.chain.chainId !== null) +
     (status.bcbcti.enabled ? svc("BCBCTI", status.bcbcti.up) : "");
   $("traffic").textContent = status.trafficRunning ? "Stop traffic" : "Start traffic";
+  for (const id of ["traffic", "attack", "hide", "forge", "reset"]) $(id).hidden = !status.demoControls;
   const link = $("tar-link");
   if (status.streamTarId) {
     link.textContent = short(status.streamTarId.split(":").pop(), 8);
@@ -64,10 +65,10 @@ function renderLogs(logs) {
       const cls = [
         r.sealed ? "" : "unsealed",
         r.outcome === "failure" ? "failure" : "",
-        r.result === "modified" ? "modified" : "",
+        r.result === "modified" || r.result === "reordered" ? "modified" : "",
         r.seq === selectedSeq ? "selected" : "",
       ].join(" ");
-      const flag = r.result === "modified" ? ` <span class="flag">modified</span>` : "";
+      const flag = r.result === "modified" || r.result === "reordered" ? ` <span class="flag">${r.result}</span>` : "";
       return `<tr class="${cls}" data-seq="${r.seq}">
         <td>${r.seq}</td><td>${time(r.ts)}</td><td>${esc(r.event)} ${r.outcome === "failure" ? "failed" : ""}${flag}</td>
         <td>${esc(r.user)}</td><td class="mono">${esc(r.ip)}</td><td class="detail">${esc(r.detail)}</td>
@@ -108,7 +109,7 @@ function renderVerdict() {
     el.innerHTML = `<strong>Nothing sealed yet.</strong>`;
     return;
   }
-  if (s.tampered === 0) {
+  if (s.tampered === 0 && s.unreadable === 0) {
     el.className = "verdict ok";
     el.innerHTML = `<strong>All ${s.intact} sealed batches match the blockchain.</strong>
       <div class="detail">Checked ${time(report.checkedAt)} against ${report.onChainVersions} on-chain versions of ${esc(short(report.streamTarId.split(":").pop(), 8))}.</div>`;
@@ -122,16 +123,21 @@ function renderVerdict() {
       const mod = b.lines.filter((l) => l.status === "modified").map((l) => l.seq);
       const del = b.lines.filter((l) => l.status === "deleted").map((l) => l.seq);
       const ins = b.lines.filter((l) => l.status === "inserted").map((l) => l.seq);
+      const moved = b.lines.filter((l) => l.status === "reordered").map((l) => l.seq);
       const bits = [];
       if (mod.length) bits.push(`line ${mod.join(", ")} modified`);
       if (del.length) bits.push(`line ${del.join(", ")} deleted`);
       if (ins.length) bits.push(`line ${ins.join(", ")} inserted`);
+      if (moved.length) bits.push(`line ${moved.join(", ")} moved out of order`);
+      if (b.unreadable.length) bits.push(`${b.unreadable.length} damaged line${b.unreadable.length > 1 ? "s" : ""} in the file`);
       if (!b.chainLinkOk) bits.push("chain link to previous batch broken");
       parts.push(`Batch ${b.version}: ${bits.join(", ")}.`);
     }
   }
+  const sealedDamage = report.batches.reduce((n, b) => n + b.unreadable.length, 0);
+  if (s.unreadable > sealedDamage) parts.push(`${s.unreadable - sealedDamage} damaged line(s) after the last sealed batch.`);
   el.className = "verdict bad";
-  el.innerHTML = `<strong>Tampering detected in ${s.tampered} of ${report.batches.length} batches.</strong>
+  el.innerHTML = `<strong>${s.tampered ? `Tampering detected in ${s.tampered} of ${report.batches.length} batches.` : "Damaged lines found in the log file."}</strong>
     <div class="detail">${parts.map(esc).join("<br>")}</div>`;
 }
 
@@ -176,10 +182,10 @@ async function showProof(seq) {
   $("proof-title").textContent = `Proof for line ${seq}`;
   $("proof").innerHTML = `<p class="muted">Checking…</p>`;
   try {
-    const p = await api(`/proof/${seq}`);
+    const { check: p, proof } = await api(`/proof/${seq}`);
     const li = (ok, text) => `<li class="${ok ? "" : "fail"}">${text}</li>`;
     $("proof").innerHTML = `
-      <pre>${esc(JSON.stringify(p.entry, null, 2))}</pre>
+      <pre>${esc(JSON.stringify(proof.entry, null, 2))}</pre>
       <dl class="kv">
         <dt>Line fingerprint</dt><dd>${short(p.leaf, 16)}</dd>
         <dt>Sealed fingerprint</dt><dd>${short(p.sealedLeaf, 16)}</dd>
@@ -191,7 +197,9 @@ async function showProof(seq) {
         ${li(p.lineMatches, "Line matches its sealed fingerprint")}
         ${li(p.batchMatchesChain, "Batch matches the checksum in its smart contract")}
       </ul>
-      <p class="muted small">Other lines disclosed: ${p.otherLinesDisclosed}. The rest of the batch is only salted fingerprints.</p>`;
+      <p class="muted small">Other lines disclosed: ${p.otherLinesDisclosed}. The rest of the batch is only salted fingerprints.</p>
+      <a href="/api/proof/${seq}/download" download>Download proof file</a>
+      <p class="muted small">Anyone can check the file against the chain with <span class="mono">npm run verify-proof -- &lt;file&gt;</span>.</p>`;
   } catch (err) {
     $("proof").innerHTML = `<p class="flag">${esc(err.message)}</p>`;
   }

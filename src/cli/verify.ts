@@ -21,5 +21,9 @@ for (const b of report.batches) {
 }
 if (report.unsealedLines) console.log(`\n${report.unsealedLines} newer lines not sealed yet.`);
 const s = report.summary;
-console.log(`\n${s.intact} intact, ${s.tampered} tampered (${s.modified} modified, ${s.deleted} deleted, ${s.inserted} inserted lines)`);
-process.exit(s.tampered ? 1 : 0);
+for (const u of report.unreadableLines) console.log(`damaged line at file line ${u.position}: ${u.preview}`);
+console.log(
+  `\n${s.intact} intact, ${s.tampered} tampered (${s.modified} modified, ${s.deleted} deleted, ` +
+    `${s.inserted} inserted, ${s.reordered} reordered, ${s.unreadable} damaged lines)`,
+);
+process.exit(s.tampered || s.unreadable ? 1 : 0);

@@ -1,10 +1,10 @@
 import { onChainChecksum, onChainVersionCount } from "./chain.js";
 import { checksumOf, sameChecksum, sha256Hex } from "./hash.js";
-import { leafOf, readAll, type LogEntry } from "./logstore.js";
+import { leafOf, readAll, readFile, type LogEntry, type UnreadableLine } from "./logstore.js";
 import { registry } from "./registry.js";
 import { state, type SealPayload } from "./state.js";
 
-export type LineStatus = "intact" | "modified" | "deleted" | "inserted";
+export type LineStatus = "intact" | "modified" | "deleted" | "inserted" | "reordered";
 
 export interface LineResult {
   seq: number;
@@ -25,6 +25,8 @@ export interface BatchResult {
   chainLinkOk: boolean;
   status: "intact" | "tampered" | "record-altered";
   lines: LineResult[];
+  // Lines in this batch's part of the file that are not valid log entries.
+  unreadable: UnreadableLine[];
 }
 
 export interface VerifyReport {
@@ -33,7 +35,16 @@ export interface VerifyReport {
   onChainVersions: number;
   batches: BatchResult[];
   unsealedLines: number;
-  summary: { intact: number; tampered: number; modified: number; deleted: number; inserted: number };
+  unreadableLines: UnreadableLine[];
+  summary: {
+    intact: number;
+    tampered: number;
+    modified: number;
+    deleted: number;
+    inserted: number;
+    reordered: number;
+    unreadable: number;
+  };
 }
 
 export async function verifyAll(): Promise<VerifyReport> {
@@ -44,12 +55,24 @@ export async function verifyAll(): Promise<VerifyReport> {
     onChainVersions: 0,
     batches: [],
     unsealedLines: 0,
-    summary: { intact: 0, tampered: 0, modified: 0, deleted: 0, inserted: 0 },
+    unreadableLines: [],
+    summary: { intact: 0, tampered: 0, modified: 0, deleted: 0, inserted: 0, reordered: 0, unreadable: 0 },
   };
-  const entries = readAll();
+  const { entries, unreadable } = readFile();
+  report.unreadableLines = unreadable;
+  report.summary.unreadable = unreadable.length;
   if (!tarId) {
     report.unsealedLines = entries.length;
     return report;
+  }
+
+  // Lines are written in sequence order, so a line that appears after a line
+  // with a higher sequence number was moved.
+  const reordered = new Set<number>();
+  let highest = 0;
+  for (const e of entries) {
+    if (e.seq < highest) reordered.add(e.seq);
+    highest = Math.max(highest, e.seq);
   }
 
   // The contract, not the Registry or our own state, says how many batches exist.
@@ -58,7 +81,7 @@ export async function verifyAll(): Promise<VerifyReport> {
   let lastSealedSeq = 0;
 
   for (let v = 1; v <= report.onChainVersions; v++) {
-    const result = await verifyBatch(tarId, v, entries, previousChainChecksum);
+    const result = await verifyBatch(tarId, v, entries, previousChainChecksum, reordered, unreadable);
     report.batches.push(result);
     previousChainChecksum = result.chainChecksum;
     if (result.lastSeq) lastSealedSeq = Math.max(lastSealedSeq, result.lastSeq);
@@ -72,6 +95,7 @@ export async function verifyAll(): Promise<VerifyReport> {
       if (l.status === "modified") report.summary.modified++;
       if (l.status === "deleted") report.summary.deleted++;
       if (l.status === "inserted") report.summary.inserted++;
+      if (l.status === "reordered") report.summary.reordered++;
     }
   }
   return report;
@@ -82,6 +106,8 @@ async function verifyBatch(
   version: number,
   entries: LogEntry[],
   previousChainChecksum: string | null,
+  reordered: Set<number>,
+  unreadableAll: UnreadableLine[],
 ): Promise<BatchResult> {
   const chainChecksum = await onChainChecksum(tarId, version);
 
@@ -108,6 +134,7 @@ async function verifyBatch(
     // No trustworthy copy is left. The line range is taken from LogSeal's own
     // records for display only; the result is "record-altered" either way.
     const known = state.seals.find((s) => s.version === version);
+    const unreadable = known ? unreadableIn(unreadableAll, known.firstSeq, known.lastSeq) : [];
     return {
       version,
       firstSeq: known?.firstSeq ?? null,
@@ -118,6 +145,7 @@ async function verifyBatch(
       chainLinkOk: false,
       status: "record-altered",
       lines: [],
+      unreadable,
     };
   }
 
@@ -141,12 +169,15 @@ async function verifyBatch(
     }
     seen.add(seq);
     const currentLeaf = leafOf(matches[0]);
-    lines.push({ seq, status: currentLeaf === sealedLeaf ? "intact" : "modified", sealedLeaf, currentLeaf });
+    const status: LineStatus =
+      currentLeaf !== sealedLeaf ? "modified" : reordered.has(seq) ? "reordered" : "intact";
+    lines.push({ seq, status, sealedLeaf, currentLeaf });
     // Duplicated sequence numbers are extra lines nobody sealed.
     for (const extra of matches.slice(1)) lines.push({ seq: extra.seq, status: "inserted", currentLeaf: leafOf(extra) });
   });
 
-  const clean = lines.every((l) => l.status === "intact");
+  const unreadable = unreadableIn(unreadableAll, payload.firstSeq, payload.lastSeq);
+  const clean = lines.every((l) => l.status === "intact") && unreadable.length === 0;
   return {
     version,
     firstSeq: payload.firstSeq,
@@ -157,38 +188,59 @@ async function verifyBatch(
     chainLinkOk,
     status: !registryMatchesChain ? "record-altered" : clean && chainLinkOk ? "intact" : "tampered",
     lines,
+    unreadable,
   };
 }
 
+/** Damaged lines that sit where this batch's lines are in the file. */
+function unreadableIn(all: UnreadableLine[], firstSeq: number, lastSeq: number): UnreadableLine[] {
+  return all.filter((u) => (u.afterSeq ?? 0) >= firstSeq - 1 && (u.afterSeq ?? 0) < lastSeq);
+}
+
 /**
- * Proof for one log line, for an auditor: the line itself, the sealed batch it
- * belongs to, and the on-chain checksum that batch must hash to. Other lines
- * of the batch are only present as salted fingerprints.
+ * A self-contained proof that one log line was sealed: the line, the exact
+ * batch record the Registry anchored, and the TAR it belongs to. Anyone can
+ * check it with access to the chain alone (see checkLineProof).
  */
-export async function proofFor(seq: number) {
+export interface LineProof {
+  format: "logseal-line-proof/v1";
+  tarId: string;
+  version: number;
+  entry: LogEntry;
+  // The batch record exactly as stored and hashed by the Registry.
+  batchRecord: string;
+}
+
+export async function proofFor(seq: number): Promise<LineProof> {
   const tarId = state.streamTarId;
   if (!tarId) throw new Error("Nothing sealed yet");
   const entry = readAll().find((e) => e.seq === seq);
-  if (!entry) throw new Error(`Line ${seq} not found`);
+  if (!entry) throw new Error(`Line ${seq} is not in the log file. If it was sealed, verification reports it as deleted.`);
   const seal = state.seals.find((s) => seq >= s.firstSeq && seq <= s.lastSeq);
   if (!seal) throw new Error(`Line ${seq} is not sealed yet`);
+  const batchRecord = await registry.rawVersion(tarId, seal.version);
+  return { format: "logseal-line-proof/v1", tarId, version: seal.version, entry, batchRecord };
+}
 
-  const raw = await registry.rawVersion(tarId, seal.version);
-  const payload = JSON.parse(raw) as SealPayload;
-  const batchChecksum = "0x" + sha256Hex(raw);
-  const chainChecksum = await onChainChecksum(tarId, seal.version);
-  const leaf = leafOf(entry);
-  const index = seq - payload.firstSeq;
+/** Checks a line proof against the chain only. No Registry or LogSeal server needed. */
+export async function checkLineProof(proof: LineProof) {
+  const payload = JSON.parse(proof.batchRecord) as SealPayload;
+  const leaf = leafOf(proof.entry);
+  const index = proof.entry.seq - payload.firstSeq;
+  const sealedLeaf = index >= 0 && index < payload.leaves.length ? payload.leaves[index] : null;
+  const batchChecksum = "0x" + sha256Hex(proof.batchRecord);
+  const chainChecksum = await onChainChecksum(proof.tarId, proof.version);
   return {
-    entry,
-    tarId,
-    version: seal.version,
+    seq: proof.entry.seq,
+    tarId: proof.tarId,
+    version: proof.version,
     leaf,
-    sealedLeaf: payload.leaves[index],
-    lineMatches: payload.leaves[index] === leaf,
+    sealedLeaf,
+    lineMatches: sealedLeaf === leaf,
     batchChecksum,
     chainChecksum,
     batchMatchesChain: sameChecksum(batchChecksum, chainChecksum),
+    // Other lines of the batch appear only as salted fingerprints.
     otherLinesDisclosed: 0,
   };
 }
