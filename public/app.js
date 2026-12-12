@@ -99,6 +99,9 @@ function renderSeals(seals) {
       .join("") || `<li><span></span><span class="muted">Nothing sealed yet.</span><span></span></li>`;
 }
 
+const pendingNote = () =>
+  report?.unsealedLines ? ` ${report.unsealedLines} newer line(s) are not sealed yet and were not checked.` : "";
+
 function renderVerdict() {
   const el = $("verdict");
   if (!report) return (el.hidden = true);
@@ -112,7 +115,7 @@ function renderVerdict() {
   if (s.tampered === 0 && s.unreadable === 0) {
     el.className = "verdict ok";
     el.innerHTML = `<strong>All ${s.intact} sealed batches match the blockchain.</strong>
-      <div class="detail">Checked ${time(report.checkedAt)} against ${report.onChainVersions} on-chain versions of ${esc(short(report.streamTarId.split(":").pop(), 8))}.</div>`;
+      <div class="detail">Checked ${time(report.checkedAt)} against ${report.onChainVersions} on-chain versions of ${esc(short(report.streamTarId.split(":").pop(), 8))}.${pendingNote()}</div>`;
     return;
   }
   const parts = [];
@@ -136,6 +139,7 @@ function renderVerdict() {
   }
   const sealedDamage = report.batches.reduce((n, b) => n + b.unreadable.length, 0);
   if (s.unreadable > sealedDamage) parts.push(`${s.unreadable - sealedDamage} damaged line(s) after the last sealed batch.`);
+  if (report.unsealedLines) parts.push(`${report.unsealedLines} newer line(s) are not sealed yet and were not checked.`);
   el.className = "verdict bad";
   el.innerHTML = `<strong>${s.tampered ? `Tampering detected in ${s.tampered} of ${report.batches.length} batches.` : "Damaged lines found in the log file."}</strong>
     <div class="detail">${parts.map(esc).join("<br>")}</div>`;
@@ -246,7 +250,7 @@ $("hide").onclick = (e) => action(e.target, () => api("/tamper", { method: "POST
 $("forge").onclick = (e) => action(e.target, () => api("/tamper", { method: "POST", body: { mode: "forge-records" } }));
 $("verify").onclick = (e) =>
   action(e.target, async () => {
-    await api("/seal", { method: "POST" });
+    // Verification only reads; it never seals or changes anything.
     report = await api("/verify", { method: "POST" });
   });
 $("reset").onclick = (e) =>

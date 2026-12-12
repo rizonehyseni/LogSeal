@@ -110,12 +110,21 @@ app.post("/api/attack", demoOnly, (_req, res) => {
   res.status(202).json({ started: true });
 });
 
-app.post("/api/tamper", demoOnly, (req, res) => {
-  const mode = req.body?.mode;
-  if (mode === "hide-tracks") return res.json(hideTracks());
-  if (mode === "forge-records") return res.json(forgeRecords());
-  res.status(400).json({ error: "mode must be hide-tracks or forge-records" });
-});
+app.post(
+  "/api/tamper",
+  demoOnly,
+  wrap(async (req, res) => {
+    const mode = req.body?.mode;
+    // The intruder comes back after the lines were sealed: the demo seals any
+    // pending lines first, so it does not depend on the 30-second timer.
+    if (mode === "hide-tracks") {
+      await sealPending(true);
+      return res.json(hideTracks());
+    }
+    if (mode === "forge-records") return res.json(forgeRecords());
+    res.status(400).json({ error: "mode must be hide-tracks or forge-records" });
+  }),
+);
 
 app.post("/api/reset", demoOnly, (_req, res) => {
   stopTraffic();

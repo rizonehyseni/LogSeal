@@ -27,8 +27,8 @@ The first `docker compose up` downloads the images, which takes a few minutes. T
 
 1. **Start traffic.** Simulated staff activity is written to `data/logs/auth.log`. Every 8 lines, or every 30 seconds if fewer arrive, are sealed as a new version of the stream's TAR.
 2. **Simulate attack.** Failed logins on the admin account from one IP, a successful login, a data export and a new owner account. After 5 failures LogSeal seals the evidence and sends a STIX indicator to BCBCTI. Click **Verify as partner** on the alert.
-3. **Verify against blockchain.** Every batch is checked against its on-chain checksum. All green.
-4. **Edit the log file.** The attacker makes the successful login look internal and deletes the account creation. Verify again: LogSeal names the exact lines. It also reports lines that were inserted, moved out of order, or damaged so they no longer parse.
+3. **Verify against blockchain.** Every batch is checked against its on-chain checksum. All green. Verification only reads: lines not sealed yet are listed as unchecked, never sealed by the check.
+4. **Edit the log file.** The attacker comes back later and makes the successful login look internal and deletes the account creation. (The demo seals any pending lines first, as if the next seal had already happened.) Verify again: LogSeal names the exact lines. It also reports lines that were inserted, moved out of order, or damaged so they no longer parse.
 5. **Rewrite stored records.** The attacker, now with admin rights, also rewrites LogSeal's copy and the Registry's stored copy of the sealed batches so they match the edited log. Verify again: the stored records no longer match the checksums on the chain, which nobody can change.
 
 Click any log line for an auditor proof: that line, its sealed fingerprint and the on-chain checksum of its batch, with no other line disclosed. **Download proof file** saves it as JSON that anyone can check with access to the chain alone, without LogSeal or the Registry:
