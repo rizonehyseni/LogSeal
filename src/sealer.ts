@@ -1,0 +1,100 @@
+import { config } from "./config.js";
+import { leafOf, readAll } from "./logstore.js";
+import { registry } from "./registry.js";
+import { save, state, type SealPayload, type SealRecord } from "./state.js";
+
+// TAR Profile for sealed log batches: a JSON-LD context that tells readers how
+// to interpret LogSeal records. Registered once; every batch points to it in @context.
+const PROFILE = {
+  "@context": {
+    "@version": 1.1,
+    xsd: "http://www.w3.org/2001/XMLSchema#",
+    logseal: "https://logseal.example/ns#",
+    SealedLogBatch: "logseal:SealedLogBatch",
+    stream: { "@id": "logseal:stream", "@type": "xsd:string" },
+    batch: { "@id": "logseal:batch", "@type": "xsd:integer" },
+    firstSeq: { "@id": "logseal:firstSeq", "@type": "xsd:integer" },
+    lastSeq: { "@id": "logseal:lastSeq", "@type": "xsd:integer" },
+    count: { "@id": "logseal:count", "@type": "xsd:integer" },
+    leafAlgorithm: { "@id": "logseal:leafAlgorithm", "@type": "xsd:string" },
+    leaves: { "@id": "logseal:leaves", "@container": "@list" },
+    previousChecksum: { "@id": "logseal:previousChecksum", "@type": "xsd:string" },
+    sealedAt: { "@id": "logseal:sealedAt", "@type": "xsd:dateTime" },
+  },
+  "@id": "https://logseal.example/profiles/sealed-log-batch/v1",
+};
+
+export async function ensureProfile(): Promise<string> {
+  if (state.profileTarId) return state.profileTarId;
+  const tar = await registry.create(PROFILE);
+  state.profileTarId = tar.id;
+  save();
+  return tar.id;
+}
+
+export function lastSealedSeq(): number {
+  return state.seals.at(-1)?.lastSeq ?? 0;
+}
+
+let sealing: Promise<SealRecord | null> | null = null;
+
+/**
+ * Seals every complete batch of unsealed lines. With `force`, also seals a
+ * partial batch (used before sending an alert, so its evidence is on-chain).
+ */
+export function sealPending(force = false): Promise<SealRecord | null> {
+  // One sealing run at a time; callers share the run in progress.
+  if (sealing) return sealing.then(() => sealPending(force));
+  sealing = run(force).finally(() => {
+    sealing = null;
+  });
+  return sealing;
+}
+
+async function run(force: boolean): Promise<SealRecord | null> {
+  let last: SealRecord | null = null;
+  for (;;) {
+    const unsealed = readAll().filter((e) => e.seq > lastSealedSeq()).sort((a, b) => a.seq - b.seq);
+    if (unsealed.length === 0) return last;
+    if (unsealed.length < config.batchSize && !force) return last;
+    last = await sealBatch(unsealed.slice(0, config.batchSize));
+  }
+}
+
+async function sealBatch(entries: ReturnType<typeof readAll>): Promise<SealRecord> {
+  const profileTarId = await ensureProfile();
+  const previous = state.seals.at(-1) ?? null;
+  const payload: SealPayload = {
+    "@context": profileTarId,
+    "@type": "SealedLogBatch",
+    stream: config.streamName,
+    batch: (previous?.version ?? 0) + 1,
+    firstSeq: entries[0].seq,
+    lastSeq: entries.at(-1)!.seq,
+    count: entries.length,
+    leafAlgorithm: "sha256-jcs",
+    leaves: entries.map(leafOf),
+    // Hash chain: each batch names the checksum of the one before it.
+    previousChecksum: previous ? previous.checksum.toLowerCase() : null,
+    sealedAt: new Date().toISOString(),
+  };
+
+  // One TAR per log stream; each batch is a new version of it.
+  const tar = state.streamTarId
+    ? await registry.update(state.streamTarId, payload)
+    : await registry.create(payload);
+  state.streamTarId = tar.id;
+
+  const record: SealRecord = {
+    version: tar.version,
+    firstSeq: payload.firstSeq,
+    lastSeq: payload.lastSeq,
+    count: payload.count,
+    checksum: tar.checksum,
+    sealedAt: payload.sealedAt,
+    payload,
+  };
+  state.seals.push(record);
+  save();
+  return record;
+}

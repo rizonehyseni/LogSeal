@@ -1,0 +1,30 @@
+{
+  "name": "logseal",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tamper-evident security logs and evidence-backed threat alerts on the Compellio Registry API",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "dev": "tsx watch src/server.ts",
+    "verify": "tsx src/cli/verify.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "canonicalize": "^2.1.0",
+    "ethers": "^6.17.0",
+    "express": "^4.22.3",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.25",
+    "@types/node": "^22.20.8",
+    "@types/qrcode": "^1.5.6",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,30 @@
+import path from "node:path";
+
+const env = process.env;
+
+export const config = {
+  port: Number(env.PORT ?? 3000),
+  // Compellio Registry API (DCAP.Web). The BCBCTI compose file exposes it on 6060.
+  registryUrl: (env.REGISTRY_URL ?? "http://localhost:6060").replace(/\/$/, ""),
+  // JSON-RPC endpoint of the chain the Registry writes to. Used to read checksums
+  // straight from each TAR's smart contract, without trusting the Registry.
+  chainRpc: env.CHAIN_RPC ?? "http://localhost:8545",
+  // Block explorer base URL, used for links in the dashboard (Otterscan locally).
+  explorerUrl: (env.EXPLORER_URL ?? "http://localhost:5100").replace(/\/$/, ""),
+  // BCBCTI TAXII 2.1 server.
+  bcbctiUrl: (env.BCBCTI_URL ?? "http://localhost:8080/api").replace(/\/$/, ""),
+  bcbctiCollection: env.BCBCTI_COLLECTION ?? "default",
+  bcbctiEnabled: (env.BCBCTI_ENABLED ?? "true") !== "false",
+  // Number of log lines per sealed batch.
+  batchSize: Number(env.BATCH_SIZE ?? 8),
+  // Brute-force rule: this many failed logins from one IP within the window.
+  bruteForceThreshold: Number(env.BRUTE_FORCE_THRESHOLD ?? 5),
+  bruteForceWindowMs: Number(env.BRUTE_FORCE_WINDOW_SECONDS ?? 60) * 1000,
+  dataDir: path.resolve(env.DATA_DIR ?? "data"),
+  streamName: env.STREAM_NAME ?? "acme-portal/auth.log",
+};
+
+export const paths = {
+  logFile: path.join(config.dataDir, "logs", "auth.log"),
+  stateFile: path.join(config.dataDir, "state.json"),
+};

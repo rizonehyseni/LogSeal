@@ -1,0 +1,118 @@
+import { randomUUID } from "node:crypto";
+import * as bcbcti from "./bcbcti.js";
+import { config } from "./config.js";
+import { leafOf, readAll, type LogEntry } from "./logstore.js";
+import { exclusive } from "./registry.js";
+import { sealPending } from "./sealer.js";
+import { save, state, type AlertRecord, type EvidenceLine } from "./state.js";
+import { proofFor } from "./verifier.js";
+
+const failures = new Map<string, number[]>(); // ip -> timestamps of failed logins
+const alerted = new Set<string>();
+
+export function resetDetector(): void {
+  failures.clear();
+  alerted.clear();
+}
+
+/** Brute-force rule: N failed logins from one IP within the window. */
+export function observe(entry: LogEntry): void {
+  if (entry.event !== "auth.login" || entry.outcome !== "failure") return;
+  const now = Date.parse(entry.ts);
+  const recent = (failures.get(entry.ip) ?? []).filter((t) => now - t <= config.bruteForceWindowMs);
+  recent.push(now);
+  failures.set(entry.ip, recent);
+  if (recent.length >= config.bruteForceThreshold && !alerted.has(entry.ip)) {
+    alerted.add(entry.ip);
+    void raise(entry.ip, now).catch((err) => console.error("Alert failed:", err));
+  }
+}
+
+async function raise(ip: string, now: number): Promise<void> {
+  // The evidence must be on-chain before the alert points to it.
+  await sealPending(true);
+
+  const evidenceEntries = readAll().filter(
+    (e) =>
+      e.ip === ip && e.event === "auth.login" && e.outcome === "failure" && now - Date.parse(e.ts) <= config.bruteForceWindowMs,
+  );
+  const evidence: EvidenceLine[] = evidenceEntries.map((e) => ({
+    seq: e.seq,
+    leaf: leafOf(e),
+    version: state.seals.find((s) => e.seq >= s.firstSeq && e.seq <= s.lastSeq)?.version ?? 0,
+  }));
+
+  const created = new Date().toISOString();
+  const indicator = {
+    type: "indicator",
+    spec_version: "2.1",
+    id: `indicator--${randomUUID()}`,
+    created,
+    modified: created,
+    name: `Brute-force login source ${ip}`,
+    description: `${evidence.length} failed logins within ${config.bruteForceWindowMs / 1000}s against ${config.streamName}.`,
+    indicator_types: ["malicious-activity"],
+    pattern: `[ipv4-addr:value = '${ip}']`,
+    pattern_type: "stix",
+    valid_from: created,
+    // Points to the sealed log lines that back the alert. A partner can check
+    // each one against the chain, without receiving any other log line.
+    x_logseal_evidence: {
+      stream_tar_id: state.streamTarId,
+      leaf_algorithm: "sha256-jcs",
+      lines: evidence,
+    },
+  };
+
+  const alert: AlertRecord = { id: indicator.id, ip, createdAt: created, indicator, evidence, status: "pending" };
+  state.alerts.push(alert);
+  save();
+
+  if (!config.bcbctiEnabled) {
+    alert.status = "disabled";
+    save();
+    return;
+  }
+
+  try {
+    // BCBCTI writes to the same Registry, which accepts one registration at a
+    // time: hold our own writes until BCBCTI has finished.
+    await exclusive(async () => {
+      alert.statusId = await bcbcti.submit([indicator]);
+      save();
+      await bcbcti.waitForComplete(alert.statusId);
+    });
+    const { tarId, version } = await bcbcti.tarFor(indicator.id);
+    alert.tarId = tarId;
+    alert.tarVersion = version;
+    alert.status = "registered";
+  } catch (err) {
+    alert.status = "failed";
+    alert.error = (err as Error).message;
+  }
+  save();
+}
+
+/** What a partner sees and checks: the alert's TAR, and each evidence line's seal. */
+export async function verifyAlert(id: string) {
+  const alert = state.alerts.find((a) => a.id === id);
+  if (!alert) throw new Error("Unknown alert");
+  if (!alert.tarId || !alert.tarVersion) throw new Error("Alert is not registered yet");
+  const stix = await bcbcti.verifyStixObject(alert.indicator, alert.tarId, alert.tarVersion);
+  const evidence = [];
+  for (const line of alert.evidence) {
+    try {
+      const p = await proofFor(line.seq);
+      evidence.push({
+        seq: line.seq,
+        version: p.version,
+        entry: p.entry,
+        sealed: p.lineMatches && p.batchMatchesChain && p.sealedLeaf === line.leaf,
+        chainChecksum: p.chainChecksum,
+      });
+    } catch (err) {
+      evidence.push({ seq: line.seq, version: line.version, sealed: false, error: (err as Error).message });
+    }
+  }
+  return { alertId: id, stix, evidence, allEvidenceSealed: evidence.every((e) => e.sealed) };
+}
