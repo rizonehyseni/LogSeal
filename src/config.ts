@@ -22,6 +22,8 @@ export const config = {
   bruteForceWindowMs: Number(env.BRUTE_FORCE_WINDOW_SECONDS ?? 60) * 1000,
   dataDir: path.resolve(env.DATA_DIR ?? "data"),
   streamName: env.STREAM_NAME ?? "acme-portal/auth.log",
+  // Registry data folder, used only by the "Rewrite stored records" attack demo.
+  registryDataDir: env.REGISTRY_DATA_DIR ?? path.resolve("data", "registry"),
 };
 
 export const paths = {

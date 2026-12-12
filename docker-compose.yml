@@ -1,0 +1,59 @@
+# Compellio stack for LogSeal: BCBCTI + Registry API (DCAP.Web) + local chain + explorer.
+# Based on compellio/bcbcti docs/examples/docker-compose.dcap.yaml, with two changes:
+#  - BCBCTI finishes registrations every 5 seconds instead of every 5 minutes;
+#  - the Registry stores its records in ./data/registry and runs as your user,
+#    so the "Rewrite stored records" attack in the demo can reach them.
+name: logseal
+
+services:
+  bcbcti:
+    image: ghcr.io/compellio/bcbcti:latest
+    depends_on: [registry-api]
+    ports:
+      - "8080:8080"
+    environment:
+      BCBCTI__Storage__FileSystem__PublicBaseUrl: https://stix.example.com/
+      BCBCTI__Ingestion__MaxConcurrentIngestions: 1
+      BCBCTI__Ingestion__ReconciliationFrequency: "00:00:05"
+      RegistryAPI__ServiceUrl: http://registry-api:8080
+    volumes:
+      - bcbcti-data:/data
+
+  registry-api:
+    image: ghcr.io/compellio/dcap-web:latest
+    depends_on: [ethereum]
+    user: "${UID:-1000}:${GID:-1000}"
+    ports:
+      - "6060:8080"
+    environment:
+      # Publicly known Hardhat/Anvil test key: local chain only, never a live network.
+      DCAP__PrivateKey: "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
+      DCAP__BlockchainUrl: http://ethereum:8545/
+      DCAP__BlockchainId: 31337
+      DCAP__UriPrefix: https://registry.example.com/
+      ASPNETCORE_ENVIRONMENT: Development
+    volumes:
+      - ./data/registry:/data
+
+  ethereum:
+    image: ghcr.io/foundry-rs/foundry:stable
+    entrypoint: ["anvil"]
+    command: ["--host", "0.0.0.0", "--state", "/state/anvil.json"]
+    stop_grace_period: 30s
+    user: root
+    ports:
+      - "8545:8545"
+    volumes:
+      - anvil-state:/state
+
+  explorer:
+    image: otterscan/otterscan:latest
+    depends_on: [ethereum]
+    ports:
+      - "5100:80"
+    environment:
+      ERIGON_URL: "http://127.0.0.1:8545"
+
+volumes:
+  bcbcti-data:
+  anvil-state:

@@ -1,1 +1,128 @@
-# Challenge
+# LogSeal
+
+Security logs that nobody can quietly edit, and threat alerts that partners can check without seeing your logs.
+
+LogSeal seals every batch of security log lines as a version of a Tokenised Asset Record (TAR) through the Compellio Registry API. A verifier reads the checksums straight from each TAR's smart contract and names every line that was changed, deleted or inserted after sealing. When LogSeal detects a brute-force attack, it publishes a STIX 2.1 indicator through BCBCTI, and the indicator points to the sealed log lines that prove it.
+
+BlockJump Open Innovation Challenges 2026, Challenge 3: Cybersecurity.
+
+## Run it
+
+You need Docker with Docker Compose, and Node.js 20 or newer.
+
+```bash
+git clone https://github.com/rizonehyseni/Challenge.git logseal
+cd logseal
+mkdir -p data/registry          # the Registry stores its records here
+docker compose up -d            # BCBCTI, Registry API, local chain, explorer
+npm install
+npm start
+```
+
+Open http://localhost:3000.
+
+The first `docker compose up` downloads the images, which takes a few minutes. The stack uses ports 8080 (BCBCTI), 6060 (Registry API), 8545 (local chain) and 5100 (explorer). Stop any other Compellio stack first.
+
+## Demo in five steps
+
+1. **Start traffic.** Simulated staff activity is written to `data/logs/auth.log`. Every 8 lines are sealed as a new version of the stream's TAR.
+2. **Simulate attack.** Failed logins on the admin account from one IP, a successful login, a data export and a new owner account. After 5 failures LogSeal seals the evidence and sends a STIX indicator to BCBCTI. Click **Verify as partner** on the alert.
+3. **Verify against blockchain.** Every batch is checked against its on-chain checksum. All green.
+4. **Edit the log file.** The attacker makes the successful login look internal and deletes the account creation. Verify again: LogSeal names the exact lines.
+5. **Rewrite stored records.** The attacker, now with admin rights, also rewrites LogSeal's copy and the Registry's stored copy of the sealed batches so they match the edited log. Verify again: the stored records no longer match the checksums on the chain, which nobody can change.
+
+Click any log line for an auditor proof: that line, its sealed fingerprint and the on-chain checksum of its batch, with no other line disclosed.
+
+The same check runs without the dashboard:
+
+```bash
+npm run verify      # exit code 1 if anything was tampered with
+```
+
+## How it uses the Compellio Registry API
+
+| What | How |
+|---|---|
+| TAR Profile | On first start LogSeal registers a JSON-LD profile for `SealedLogBatch` (`POST /api/v1/TAR`). Every batch names it in `@context`. |
+| One TAR per log stream | The first batch creates the stream's TAR (`POST`); every later batch is a new version of it (`PUT /api/v1/TAR/{id}`). |
+| Hash chain | Each batch carries the checksum of the batch before it, so a removed or reordered batch breaks the chain. |
+| Salted line fingerprints | Each log line has a random nonce, and the batch stores `SHA-256(JCS(line))` per line. The record reveals nothing about the log content. |
+| Canonical payloads | LogSeal sends every payload in RFC 8785 (JCS) form, so `SHA-256(JCS(payload))` equals the on-chain checksum and anyone can recompute it. |
+| Independent verification | The verifier asks the contract how many versions exist (`totalVersions`), reads each checksum (`getChecksum`), fetches the stored payload text (`GET /api/v1/TAR/version/canonicalized/{id}:{version}`) and compares. It trusts neither the Registry nor LogSeal's own state. |
+| One write at a time | DCAP.Web does not support parallel registrations, so all writes go through one queue, and LogSeal pauses its own writes while BCBCTI registers an alert. |
+
+### BCBCTI
+
+Alerts are STIX 2.1 `indicator` objects sent over TAXII 2.1 (`POST /api/collections/default/objects`). LogSeal follows the TAXII status until it is complete, reads the TAR id from the collection manifest (`x_bcbcti_registry_tar_id`) and stores it with the alert. The custom property `x_logseal_evidence` lists the stream TAR, and the sequence number, batch version and fingerprint of every evidence line.
+
+A partner verifies an alert in two parts:
+
+1. The alert's TAR payload hashes to its on-chain checksum, and the STIX Artifact in it carries `SHA-256(JCS(indicator))`.
+2. Each evidence line matches its fingerprint in a sealed batch, and that batch matches its on-chain checksum.
+
+### What we found while building
+
+- **The Registry hashes the request body as sent; it does not canonicalise it.** `{"type":"test","hello":"world"}` and the same object with sorted keys get different checksums. See `RestApi/Models/V1/TAR.cs` in DCAP.Web. LogSeal canonicalises before sending, so the guide's `SHA-256(JCS(payload))` rule holds.
+- **BCBCTI writes the artifact hash in base64**, not hex, and stores its TAR payload with .NET escapes such as `+`. Verifying it means hashing the stored text from the `canonicalized` endpoint, not a re-serialised copy.
+- **BCBCTI finishes registrations on a 5-minute timer by default.** `docker-compose.yml` sets `BCBCTI__Ingestion__ReconciliationFrequency` to 5 seconds.
+- **The BCBCTI manifest ignores the `match[id]` filter**, so LogSeal reads the full manifest.
+- **The current DCAP.Web compose file serves the API on port 6060**, not 8080 as the Getting Started guide shows.
+
+## Configuration
+
+All settings are environment variables with working defaults for the local stack.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `3000` | Dashboard and API port |
+| `REGISTRY_URL` | `http://localhost:6060` | Compellio Registry API |
+| `CHAIN_RPC` | `http://localhost:8545` | Chain the Registry writes to, read directly by the verifier |
+| `EXPLORER_URL` | `http://localhost:5100` | Block explorer for contract links |
+| `BCBCTI_URL` | `http://localhost:8080/api` | BCBCTI TAXII server |
+| `BCBCTI_ENABLED` | `true` | Set to `false` to run without BCBCTI |
+| `BATCH_SIZE` | `8` | Log lines per sealed batch |
+| `BRUTE_FORCE_THRESHOLD` | `5` | Failed logins from one IP that raise an alert |
+| `BRUTE_FORCE_WINDOW_SECONDS` | `60` | Window for the rule above |
+| `REGISTRY_DATA_DIR` | `data/registry` | Registry data folder, used only by the "Rewrite stored records" demo |
+
+### Running on the Etherlink Shadownet testnet
+
+Create a new wallet for this only, fund it from the faucet at shadownet.faucet.etherlink.com, and set these for `registry-api` in `docker-compose.yml`:
+
+```yaml
+DCAP__PrivateKey: ${DCAP_PRIVATE_KEY}        # from a .env file that Git ignores
+DCAP__BlockchainUrl: https://node.shadownet.etherlink.com
+DCAP__BlockchainId: 127823
+```
+
+Then start LogSeal with `CHAIN_RPC=https://node.shadownet.etherlink.com EXPLORER_URL=https://shadownet.explorer.etherlink.com npm start`.
+
+## Limits of this proof of concept
+
+- The log source is simulated. Everything after the log file (sealing, verification, alerts) is real.
+- The dashboard has no login, and the attack buttons are there for the demo.
+- One log stream and one detection rule (brute-force logins).
+- Lines written after the last seal are not protected until the next batch is sealed.
+- Rewriting the Registry's stored records needs file access to the Registry's data folder, which the local stack provides.
+
+## Project layout
+
+```
+src/
+  server.ts      HTTP API and static dashboard
+  sealer.ts      TAR profile, batching, sealing as TAR versions
+  verifier.ts    on-chain verification and auditor proofs
+  chain.ts       direct reads from TAR smart contracts
+  registry.ts    Registry API client with a single write queue
+  bcbcti.ts      TAXII 2.1 client and STIX object verification
+  alerts.ts      brute-force detection and evidence-backed alerts
+  logstore.ts    append-only JSON lines log with salted entries
+  simulate.ts    simulated traffic, attack and tampering
+  cli/verify.ts  command-line verifier
+public/          dashboard (plain HTML, CSS and JavaScript)
+docker-compose.yml
+```
+
+## License
+
+MIT

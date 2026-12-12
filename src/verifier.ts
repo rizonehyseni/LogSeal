@@ -105,10 +105,13 @@ async function verifyBatch(
   }
 
   if (!payload) {
+    // No trustworthy copy is left. The line range is taken from LogSeal's own
+    // records for display only; the result is "record-altered" either way.
+    const known = state.seals.find((s) => s.version === version);
     return {
       version,
-      firstSeq: null,
-      lastSeq: null,
+      firstSeq: known?.firstSeq ?? null,
+      lastSeq: known?.lastSeq ?? null,
       chainChecksum,
       registryChecksum,
       registryMatchesChain,

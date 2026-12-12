@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LogSeal</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <h1>LogSeal</h1>
+      <span class="stream" id="stream"></span>
+    </div>
+    <div class="services" id="services"></div>
+  </header>
+
+  <section class="controls">
+    <div class="group">
+      <button id="traffic">Start traffic</button>
+      <button id="attack">Simulate attack</button>
+    </div>
+    <div class="group">
+      <button id="hide" class="danger">Edit the log file</button>
+      <button id="forge" class="danger">Rewrite stored records</button>
+    </div>
+    <div class="group">
+      <button id="verify" class="primary">Verify against blockchain</button>
+      <button id="reset" class="quiet">Reset</button>
+    </div>
+  </section>
+
+  <section id="verdict" class="verdict" hidden></section>
+
+  <main class="grid">
+    <section class="panel logs">
+      <div class="panel-head">
+        <h2>Security log</h2>
+        <span class="muted" id="log-count"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>#</th><th>Time</th><th>Event</th><th>User</th><th>IP</th><th>Detail</th><th>Batch</th></tr>
+          </thead>
+          <tbody id="log-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <aside class="side">
+      <section class="panel" id="proof-panel" hidden>
+        <div class="panel-head">
+          <h2 id="proof-title">Proof</h2>
+          <button class="quiet small" id="proof-close" aria-label="Close proof">Close</button>
+        </div>
+        <div id="proof"></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Sealed batches</h2>
+          <a id="tar-link" class="mono small" target="_blank" rel="noopener"></a>
+        </div>
+        <ol id="seals" class="seals"></ol>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Threat alerts</h2></div>
+        <div id="alerts" class="alerts"><p class="muted">No alerts.</p></div>
+      </section>
+
+    </aside>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

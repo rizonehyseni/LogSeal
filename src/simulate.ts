@@ -97,14 +97,14 @@ export function hideTracks(): { modified: number[]; deleted: number[] } {
 /**
  * An intruder with admin rights on the servers also rewrites the stored
  * records so they match the edited log: LogSeal's own copy and, when
- * REGISTRY_DATA_DIR points at the Registry's data folder, the Registry's copy.
+ * the Registry's data folder is reachable (REGISTRY_DATA_DIR), the Registry's copy.
  * The on-chain checksums cannot be rewritten, which is what catches it.
  */
 export function forgeRecords(): { forgedVersions: number[]; registryCopyForged: boolean } {
   const entries = readAll();
   const forgedVersions: number[] = [];
   let registryCopyForged = false;
-  const registryDir = process.env.REGISTRY_DATA_DIR;
+  const registryDir = config.registryDataDir;
   const receipts = registryDir ? readReceipts(registryDir) : [];
 
   for (const seal of state.seals) {
