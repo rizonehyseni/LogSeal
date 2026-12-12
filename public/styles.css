@@ -98,3 +98,25 @@ tr.selected td { background: rgba(88, 166, 255, 0.14); }
 .checks li.fail::before { content: "✗ "; color: var(--bad); }
 pre { margin: 6px 0; padding: 8px; background: #0b0e13; border: 1px solid var(--line); border-radius: 6px; font: 12px/1.4 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .qr { width: 132px; height: 132px; background: #fff; border-radius: 6px; padding: 4px; margin-top: 8px; }
+
+/* Lines from an IP named in an alert */
+tr.attacker td { background: rgba(210, 153, 34, 0.08); }
+tr.attacker td.mono { color: #e3b341; }
+
+/* Newly sealed batch and its lines */
+tr.fresh td { background: rgba(88, 166, 255, 0.16); }
+.seals li.fresh { background: rgba(88, 166, 255, 0.16); border-color: var(--accent); }
+
+tr.empty td { color: var(--muted); text-align: center; padding: 48px 8px; cursor: default; }
+tr.empty:hover td { background: transparent; }
+
+/* Batches drawn as a chain: each one holds the previous one's checksum */
+.seals { gap: 14px; }
+.seals li { position: relative; }
+.seals .link { position: absolute; left: 22px; top: 100%; width: 2px; height: 14px; background: #3a424d; }
+.seals .link.broken { background: var(--bad); }
+
+details.partner { margin-top: 8px; }
+details.partner summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+details.partner summary.pass { color: var(--ok); }
+details.partner summary.fail { color: var(--bad); }

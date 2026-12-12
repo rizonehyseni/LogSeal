@@ -10,6 +10,8 @@ const api = async (path, opts = {}) => {
   return data;
 };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const lines = (list) => `line${list.length > 1 ? "s" : ""} ${list.join(", ")}`;
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const short = (h, n = 10) => (h ? `${h.slice(0, n)}…${h.slice(-6)}` : "");
 const time = (iso) => new Date(iso).toLocaleTimeString([], { hour12: false });
 
@@ -17,6 +19,12 @@ let status = null;
 let report = null; // last verification result
 let selectedSeq = null;
 const partnerChecks = {}; // alert id -> verification result
+let alertIps = new Set(); // IPs named in alerts, to mark the attacker's lines
+// Batches sealed since the page loaded: highlighted briefly when they appear.
+let knownVersions = null;
+const freshUntil = new Map(); // version -> timestamp
+const FRESH_MS = 2500;
+const isFresh = (version) => (freshUntil.get(version) ?? 0) > Date.now();
 
 // ---------- rendering ----------
 
@@ -55,6 +63,10 @@ function renderLogs(logs) {
   rows.sort((a, b) => a.seq - b.seq);
 
   $("log-count").textContent = `${logs.length} lines`;
+  if (rows.length === 0) {
+    $("log-rows").innerHTML = `<tr class="empty"><td colspan="7">No log lines yet. Start traffic to begin.</td></tr>`;
+    return;
+  }
   $("log-rows").innerHTML = rows
     .slice(-300)
     .reverse()
@@ -67,6 +79,8 @@ function renderLogs(logs) {
         r.outcome === "failure" ? "failure" : "",
         r.result === "modified" || r.result === "reordered" ? "modified" : "",
         r.seq === selectedSeq ? "selected" : "",
+        alertIps.has(r.ip) ? "attacker" : "",
+        r.sealed && isFresh(r.version) ? "fresh" : "",
       ].join(" ");
       const flag = r.result === "modified" || r.result === "reordered" ? ` <span class="flag">${r.result}</span>` : "";
       return `<tr class="${cls}" data-seq="${r.seq}">
@@ -91,16 +105,20 @@ function renderSeals(seals) {
           bad = b.status !== "intact";
           state = b.status === "intact" ? "Matches chain" : b.status === "tampered" ? "Lines changed" : "Record rewritten";
         }
-        return `<li class="${bad ? "bad" : ""}">
+        // Each batch carries the checksum of the one before: drawn as a link.
+        const link = s.version > 1 ? `<span class="link ${b && !b.chainLinkOk && b.status !== "record-altered" ? "broken" : ""}" aria-hidden="true"></span>` : "";
+        return `<li class="${[bad ? "bad" : "", isFresh(s.version) ? "fresh" : ""].join(" ")}">
           <span class="v">v${s.version}</span>
           <span><span>Lines ${s.firstSeq}–${s.lastSeq}</span><br><span class="sum" title="${s.checksum}">${short(s.checksum.toLowerCase(), 14)}</span></span>
-          <span class="state ${b ? (bad ? "bad" : "ok") : ""}">${state}</span></li>`;
+          <span class="state ${b ? (bad ? "bad" : "ok") : ""}">${state}</span>${link}</li>`;
       })
       .join("") || `<li><span></span><span class="muted">Nothing sealed yet.</span><span></span></li>`;
 }
 
 const pendingNote = () =>
-  report?.unsealedLines ? ` ${report.unsealedLines} newer line(s) are not sealed yet and were not checked.` : "";
+  report?.unsealedLines
+    ? ` ${plural(report.unsealedLines, "newer line")} ${report.unsealedLines === 1 ? "is" : "are"} not sealed yet and ${report.unsealedLines === 1 ? "was" : "were"} not checked.`
+    : "";
 
 function renderVerdict() {
   const el = $("verdict");
@@ -129,18 +147,18 @@ function renderVerdict() {
       const ins = b.lines.filter((l) => l.status === "inserted").map((l) => l.seq);
       const moved = b.lines.filter((l) => l.status === "reordered").map((l) => l.seq);
       const bits = [];
-      if (mod.length) bits.push(`line ${mod.join(", ")} modified`);
-      if (del.length) bits.push(`line ${del.join(", ")} deleted`);
-      if (ins.length) bits.push(`line ${ins.join(", ")} inserted`);
-      if (moved.length) bits.push(`line ${moved.join(", ")} moved out of order`);
-      if (b.unreadable.length) bits.push(`${b.unreadable.length} damaged line${b.unreadable.length > 1 ? "s" : ""} in the file`);
+      if (mod.length) bits.push(`${lines(mod)} modified`);
+      if (del.length) bits.push(`${lines(del)} deleted`);
+      if (ins.length) bits.push(`${lines(ins)} inserted`);
+      if (moved.length) bits.push(`${lines(moved)} moved out of order`);
+      if (b.unreadable.length) bits.push(`${plural(b.unreadable.length, "damaged line")} in the file`);
       if (!b.chainLinkOk) bits.push("chain link to previous batch broken");
       parts.push(`Batch ${b.version}: ${bits.join(", ")}.`);
     }
   }
   const sealedDamage = report.batches.reduce((n, b) => n + b.unreadable.length, 0);
-  if (s.unreadable > sealedDamage) parts.push(`${s.unreadable - sealedDamage} damaged line(s) after the last sealed batch.`);
-  if (report.unsealedLines) parts.push(`${report.unsealedLines} newer line(s) are not sealed yet and were not checked.`);
+  if (s.unreadable > sealedDamage) parts.push(`${plural(s.unreadable - sealedDamage, "damaged line")} after the last sealed batch.`);
+  if (report.unsealedLines) parts.push(pendingNote().trim());
   el.className = "verdict bad";
   el.innerHTML = `<strong>${s.tampered ? `Tampering detected in ${s.tampered} of ${report.batches.length} batches.` : "Damaged lines found in the log file."}</strong>
     <div class="detail">${parts.map(esc).join("<br>")}</div>`;
@@ -156,7 +174,7 @@ function renderAlerts(alerts) {
       const stateText = { pending: "Registering via BCBCTI…", registered: "Registered", failed: "Failed", disabled: "BCBCTI off" }[a.status];
       return `<div class="alert">
         <h3>${esc(a.indicator.name)}</h3>
-        <div class="muted">${time(a.createdAt)} · ${a.evidence.length} evidence lines · ${stateText}</div>
+        <div class="muted">${time(a.createdAt)}, ${stateText.toLowerCase()}</div>
         <dl class="kv">
           <dt>STIX pattern</dt><dd>${esc(a.indicator.pattern)}</dd>
           ${a.tarId ? `<dt>Alert TAR</dt><dd><a href="${a.explorerUrl}" target="_blank" rel="noopener">${esc(short(a.tarId.split(":").pop(), 10))}</a></dd>` : ""}
@@ -174,12 +192,18 @@ function renderAlerts(alerts) {
 function renderPartnerCheck(c) {
   if (c.error) return `<p class="flag">${esc(c.error)}</p>`;
   const li = (ok, text) => `<li class="${ok ? "" : "fail"}">${text}</li>`;
-  return `<ul class="checks">
+  const results = [c.stix.tarMatchesChain, c.stix.objectMatchesTar, ...c.evidence.map((e) => e.sealed)];
+  const passed = results.filter(Boolean).length;
+  const allOk = passed === results.length;
+  return `<details class="partner" ${allOk ? "" : "open"}>
+  <summary class="${allOk ? "pass" : "fail"}">${allOk ? `All ${passed} partner checks passed` : `${results.length - passed} of ${results.length} partner checks failed`}</summary>
+  <ul class="checks">
     ${li(c.stix.tarMatchesChain, "Alert record matches its on-chain checksum")}
     ${li(c.stix.objectMatchesTar, "Indicator matches the hash anchored by BCBCTI")}
     ${c.evidence.map((e) => li(e.sealed, `Line ${e.seq}: sealed in batch ${e.version} on-chain`)).join("")}
   </ul>
-  <p class="muted small">The partner receives these ${c.evidence.length} lines and nothing else from the log.</p>`;
+  <p class="muted small">The partner receives these ${c.evidence.length} lines and nothing else from the log.</p>
+  </details>`;
 }
 
 async function showProof(seq) {
@@ -216,6 +240,10 @@ async function showProof(seq) {
 async function refresh() {
   try {
     const [logs, seals, alerts] = await Promise.all([api("/logs"), api("/seals"), api("/alerts")]);
+    alertIps = new Set(alerts.map((a) => a.ip));
+    const versions = seals.map((x) => x.version);
+    if (knownVersions) for (const v of versions) if (!knownVersions.has(v)) freshUntil.set(v, Date.now() + FRESH_MS);
+    knownVersions = new Set(versions);
     renderLogs(logs);
     renderSeals(seals);
     renderAlerts(alerts);
