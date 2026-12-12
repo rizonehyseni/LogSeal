@@ -93,10 +93,10 @@ All settings are environment variables with working defaults for the local stack
 | `PORT` | `3000` | Dashboard and API port |
 | `HOST` | `127.0.0.1` | Interface to listen on. Only this machine can reach the dashboard unless you change it |
 | `DEMO_CONTROLS` | `true` | Set to `false` to remove the traffic, attack, tamper and reset controls |
-| `REGISTRY_URL` | `http://localhost:6060` | Compellio Registry API |
-| `CHAIN_RPC` | `http://localhost:8545` | Chain the Registry writes to, read directly by the verifier |
-| `EXPLORER_URL` | `http://localhost:5100` | Block explorer for contract links |
-| `BCBCTI_URL` | `http://localhost:8080/api` | BCBCTI TAXII server |
+| `REGISTRY_URL` | `http://127.0.0.1:6060` | Compellio Registry API |
+| `CHAIN_RPC` | `http://127.0.0.1:8545` | Chain the Registry writes to, read directly by the verifier |
+| `EXPLORER_URL` | `http://127.0.0.1:5100` | Block explorer for contract links |
+| `BCBCTI_URL` | `http://127.0.0.1:8080/api` | BCBCTI TAXII server |
 | `BCBCTI_ENABLED` | `true` | Set to `false` to run without BCBCTI |
 | `BATCH_SIZE` | `8` | Log lines per sealed batch |
 | `SEAL_INTERVAL_SECONDS` | `30` | Also seal a partial batch once its oldest line is this old. `0` turns it off |

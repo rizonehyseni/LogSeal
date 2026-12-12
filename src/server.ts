@@ -147,6 +147,9 @@ app.listen(config.port, config.host, async () => {
     const id = await ensureProfile();
     console.log(`TAR profile: ${id}`);
   } catch (err) {
-    console.error(`Registry not reachable yet (${(err as Error).message}). Start the Docker stack, then reload.`);
+    const e = err as Error & { cause?: { code?: string; message?: string } };
+    const reason = e.cause?.code ?? e.cause?.message ?? e.message;
+    console.error(`Cannot reach the Registry at ${config.registryUrl} (${reason}).`);
+    console.error("Check that `docker compose ps` shows registry-api running, then restart LogSeal.");
   }
 });

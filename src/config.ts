@@ -9,14 +9,14 @@ export const config = {
   // Attack, tamper and reset buttons. Set DEMO_CONTROLS=false to remove them.
   demoControls: (env.DEMO_CONTROLS ?? "true") !== "false",
   // Compellio Registry API (DCAP.Web). The BCBCTI compose file exposes it on 6060.
-  registryUrl: (env.REGISTRY_URL ?? "http://localhost:6060").replace(/\/$/, ""),
+  registryUrl: (env.REGISTRY_URL ?? "http://127.0.0.1:6060").replace(/\/$/, ""),
   // JSON-RPC endpoint of the chain the Registry writes to. Used to read checksums
   // straight from each TAR's smart contract, without trusting the Registry.
-  chainRpc: env.CHAIN_RPC ?? "http://localhost:8545",
+  chainRpc: env.CHAIN_RPC ?? "http://127.0.0.1:8545",
   // Block explorer base URL, used for links in the dashboard (Otterscan locally).
-  explorerUrl: (env.EXPLORER_URL ?? "http://localhost:5100").replace(/\/$/, ""),
+  explorerUrl: (env.EXPLORER_URL ?? "http://127.0.0.1:5100").replace(/\/$/, ""),
   // BCBCTI TAXII 2.1 server.
-  bcbctiUrl: (env.BCBCTI_URL ?? "http://localhost:8080/api").replace(/\/$/, ""),
+  bcbctiUrl: (env.BCBCTI_URL ?? "http://127.0.0.1:8080/api").replace(/\/$/, ""),
   bcbctiCollection: env.BCBCTI_COLLECTION ?? "default",
   bcbctiEnabled: (env.BCBCTI_ENABLED ?? "true") !== "false",
   // A batch is sealed when it has this many lines...
