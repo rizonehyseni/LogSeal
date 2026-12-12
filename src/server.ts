@@ -158,7 +158,7 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: err.message });
 });
 
-app.listen(config.port, config.host, async () => {
+const server = app.listen(config.port, config.host, async () => {
   console.log(`LogSeal on http://${config.host}:${config.port}`);
   console.log(`Registry ${config.registryUrl} | chain ${config.chainRpc} | BCBCTI ${config.bcbctiUrl}`);
   try {
@@ -172,6 +172,15 @@ app.listen(config.port, config.host, async () => {
     console.error("Check that `docker compose ps` shows registry-api running, then restart LogSeal.");
   }
   setInterval(() => void sealIfDue().catch((err) => console.error("Timed seal failed:", err.message)), 5000);
+});
+
+server.on("error", (err: NodeJS.ErrnoException) => {
+  if (err.code === "EADDRINUSE") {
+    console.error(`Port ${config.port} is already in use, probably by LogSeal started in another terminal.`);
+    console.error(`Stop that one (Ctrl+C there, or: fuser -k ${config.port}/tcp), or start this one with PORT=3001 npm start.`);
+    process.exit(1);
+  }
+  throw err;
 });
 
 /**
