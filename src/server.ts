@@ -44,9 +44,9 @@ app.get("/api/logs", (_req, res) => {
   const sealedThrough = lastSealedSeq();
   res.json(
     readAll()
-      .sort((a, b) => a.seq - b.seq)
       .map((e) => ({
         ...e,
+        // Preserve physical order: sorting by sequence would hide reordering.
         leaf: leafOf(e),
         version: state.seals.find((s) => e.seq >= s.firstSeq && e.seq <= s.lastSeq)?.version ?? null,
         sealed: e.seq <= sealedThrough,

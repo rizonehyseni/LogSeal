@@ -50,26 +50,41 @@ function renderStatus() {
 
 function lineResults() {
   const map = new Map();
-  for (const b of report?.batches ?? []) for (const l of b.lines) map.set(l.seq, l.status);
+  for (const b of report?.batches ?? []) {
+    for (const l of b.lines) {
+      // A duplicated sequence is an inserted row. Use its fingerprint so the
+      // genuine row with that sequence keeps its own verification result.
+      const key = l.currentLeaf ? `${l.seq}:${l.currentLeaf}` : l.seq;
+      const statuses = map.get(key) ?? [];
+      statuses.push(l.status);
+      map.set(key, statuses);
+    }
+  }
   return map;
 }
 
 function renderLogs(logs) {
   const results = lineResults();
+  const deletedSeqs = new Set(
+    (report?.batches ?? []).flatMap((b) => b.lines.filter((l) => l.status === "deleted").map((l) => l.seq)),
+  );
   const present = new Set(logs.map((l) => l.seq));
-  const rows = logs.map((l) => ({ ...l, result: results.get(l.seq) }));
+  const rows = logs.map((l) => {
+    const byLeaf = results.get(`${l.seq}:${l.leaf}`);
+    const bySequence = results.get(l.seq);
+    return { ...l, result: byLeaf?.shift() ?? bySequence?.shift() };
+  });
   // Lines the verifier says were sealed but are no longer in the file.
-  for (const [seq, st] of results) if (st === "deleted" && !present.has(seq)) rows.push({ seq, deleted: true });
-  rows.sort((a, b) => a.seq - b.seq);
+  for (const seq of deletedSeqs) if (!present.has(seq)) rows.push({ seq, deleted: true });
+  const logRows = rows.filter((r) => !r.deleted).slice(-300).reverse();
+  const deletedRows = rows.filter((r) => r.deleted).sort((a, b) => b.seq - a.seq);
 
   $("log-count").textContent = `${logs.length} lines`;
-  if (rows.length === 0) {
+  if (logs.length === 0 && deletedRows.length === 0) {
     $("log-rows").innerHTML = `<tr class="empty"><td colspan="7">No log lines yet. Start traffic to begin.</td></tr>`;
     return;
   }
-  $("log-rows").innerHTML = rows
-    .slice(-300)
-    .reverse()
+  $("log-rows").innerHTML = [...logRows, ...deletedRows]
     .map((r) => {
       if (r.deleted) {
         return `<tr class="deleted" data-seq="${r.seq}"><td>${r.seq}</td><td colspan="6">Sealed line deleted from the log file</td></tr>`;
@@ -77,13 +92,13 @@ function renderLogs(logs) {
       const cls = [
         r.sealed ? "" : "unsealed",
         r.outcome === "failure" ? "failure" : "",
-        r.result === "modified" || r.result === "reordered" ? "modified" : "",
+        ["modified", "reordered", "inserted"].includes(r.result) ? "modified" : "",
         r.seq === selectedSeq ? "selected" : "",
         alertIps.has(r.ip) ? "attacker" : "",
         r.sealed && isFresh(r.version) ? "fresh" : "",
       ].join(" ");
-      const flag = r.result === "modified" || r.result === "reordered" ? ` <span class="flag">${r.result}</span>` : "";
-      return `<tr class="${cls}" data-seq="${r.seq}">
+      const flag = ["modified", "reordered", "inserted"].includes(r.result) ? ` <span class="flag">${r.result}</span>` : "";
+      return `<tr class="${cls}" data-seq="${r.seq}" data-status="${esc(r.result)}">
         <td>${r.seq}</td><td>${time(r.ts)}</td><td>${esc(r.event)} ${r.outcome === "failure" ? "failed" : ""}${flag}</td>
         <td>${esc(r.user)}</td><td class="mono">${esc(r.ip)}</td><td class="detail">${esc(r.detail)}</td>
         <td>${r.sealed ? r.version : "pending"}</td></tr>`;
@@ -298,7 +313,7 @@ $("proof-close").onclick = () => {
 };
 $("log-rows").addEventListener("click", (e) => {
   const tr = e.target.closest("tr[data-seq]");
-  if (tr && !tr.classList.contains("deleted")) showProof(Number(tr.dataset.seq));
+  if (tr && !tr.classList.contains("deleted") && tr.dataset.status !== "inserted") showProof(Number(tr.dataset.seq));
 });
 $("alerts").addEventListener("click", async (e) => {
   const id = e.target.dataset?.partner;
