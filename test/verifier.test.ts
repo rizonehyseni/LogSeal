@@ -135,6 +135,13 @@ describe("verification against the chain", opts, () => {
   test("an empty heartbeat is sealed without misclassifying the last real line", async () => {
     config.sealIntervalMs = 2_000;
     try {
+      logstore.clear();
+      resetStream();
+      await sealIfDue(Date.now() + 3_000);
+      const initialHeartbeat = stateModule.state.seals.at(-1)!;
+      assert.equal(initialHeartbeat.heartbeat, true, "an idle stream starts its heartbeat sequence");
+      assert.equal(initialHeartbeat.count, 0);
+
       await sealedStream(1);
       const last = stateModule.state.seals.at(-1)!;
       last.sealedAt = new Date(Date.now() - 3_000).toISOString();

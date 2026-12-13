@@ -26,6 +26,8 @@ const PROFILE = {
   "@id": "https://logseal.example/profiles/sealed-log-batch/v1",
 };
 
+const startedAt = Date.now();
+
 export async function ensureProfile(): Promise<string> {
   if (state.profileTarId) return state.profileTarId;
   const tar = await registry.create(PROFILE);
@@ -54,7 +56,9 @@ export async function sealIfDue(now = Date.now()): Promise<void> {
     await sealPending(true);
     return;
   }
-  if (unsealed.length || now - Date.parse(state.seals.at(-1)?.sealedAt ?? new Date(now).toISOString()) < config.sealIntervalMs) return;
+  const lastSealAt = state.seals.at(-1)?.sealedAt;
+  const lastSealTime = lastSealAt ? Date.parse(lastSealAt) : startedAt;
+  if (unsealed.length || now - lastSealTime < config.sealIntervalMs) return;
   if (sealing) {
     await sealing;
     return sealIfDue(now);
