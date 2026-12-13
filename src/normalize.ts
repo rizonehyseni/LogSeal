@@ -13,7 +13,7 @@ const FIELDS = {
   event: ["event_type", "eventType", "event.action", "action", "EventID", "EventId", "event_id", "Activity", "OperationName", "event"],
   outcome: ["outcome", "event.outcome", "Result", "status"],
   user: ["username", "user.name", "user_name", "TargetUserName", "UserPrincipalName", "Account", "AccountName", "user"],
-  ip: ["source_ip", "source.ip", "src_ip", "client.ip", "IpAddress", "IPAddress", "ClientIP", "CallerIpAddress", "src", "ip"],
+  ip: ["source_ip", "source.ip", "source.address", "src_ip", "src.addr", "client.ip", "client.address", "clientAddress", "remoteAddress", "remote_addr", "ipAddress", "IpAddress", "IPAddress", "ClientIP", "ClientAddress", "SourceNetworkAddress", "CallerIpAddress", "host.ip", "network.client.ip", "src", "ip"],
   time: ["timestamp", "TimeGenerated", "@timestamp", "_time", "time", "EventTime"],
   detail: ["message", "detail", "description", "Description", "_raw"],
   // The event's own identifier, for deduplication. Not "EventID": in Windows
@@ -83,6 +83,7 @@ export function normalizeEvent(raw: unknown, source = "siem", now = Date.now()):
   const message = pick(r, FIELDS.detail);
   const rawIp = pick(r, FIELDS.ip);
   const ip = rawIp && !["-", "unknown", "n/a", "none"].includes(rawIp.trim().toLowerCase()) ? clean(rawIp, 64) : "unknown";
+  const ipSource = source === "windows-security" && pick(r, ["ip_source"])?.toLowerCase() === "host" ? "host" as const : undefined;
   const eventTime = time ? Date.parse(time) : NaN;
   const late = Number.isFinite(eventTime) && now - eventTime > LATE_MS;
   const detail = [`via ${clean(source, 30)}`, time ? `event time ${clean(time, 40)}` : "", late ? "late" : "", message ? clean(message, 200) : ""].filter(Boolean).join(", ");
@@ -103,6 +104,7 @@ export function normalizeEvent(raw: unknown, source = "siem", now = Date.now()):
       outcome,
       user: clean(user, 80),
       ip,
+      ...(ipSource ? { ipSource } : {}),
       detail,
     },
   };

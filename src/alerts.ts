@@ -73,7 +73,7 @@ export function observe(entry: LogEntry): void {
   report(alert, correlate(entry, alert));
   // Missing/placeholder addresses must not collapse failures from unrelated
   // accounts into a single brute-force source or produce an unusable STIX IP.
-  if (entry.event !== "auth.login" || entry.outcome !== "failure" || !entry.ip || entry.ip === "unknown") return;
+  if (entry.event !== "auth.login" || entry.outcome !== "failure" || !entry.ip || entry.ip === "unknown" || entry.ipSource === "host") return;
   const now = Date.parse(entry.ts);
   const recent = (failures.get(entry.ip) ?? []).filter((t) => now - t <= config.bruteForceWindowMs);
   recent.push(now);

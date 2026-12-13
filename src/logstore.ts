@@ -11,6 +11,9 @@ export interface LogEntry {
   outcome: "success" | "failure" | "info";
   user: string;
   ip: string;
+  // "host" means the forwarder used its own IP because Windows recorded no
+  // remote source address. It must not be presented as an attacker IP.
+  ipSource?: "host";
   detail?: string;
   // Hash of the source-scoped delivery id/fingerprint. Keeping it on the
   // durable line lets the ingest endpoint recognise retries after a restart.
