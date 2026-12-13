@@ -369,3 +369,8 @@ td, th { border-bottom-color: #131313; }
 #log-filter { border-color: #1c1c1c; }
 .timeline .axis { stroke: #1c1c1c; }
 .chip.ok::before { display: none; }
+/* Feedback for the Verify button: a green confirmation and a brief glow on the strip */
+.notice.ok { border-color: rgba(63, 185, 80, 0.5); background: #0d1f12; }
+@keyframes checked-glow { from { box-shadow: 0 0 0 2px rgba(111, 155, 255, 0.55); } to { box-shadow: 0 0 0 2px rgba(111, 155, 255, 0); } }
+.integrity.just-checked { animation: checked-glow 1.6s ease-out; }
+@media (prefers-reduced-motion: reduce) { .integrity.just-checked { animation: none; } }
