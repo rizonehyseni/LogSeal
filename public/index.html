@@ -29,14 +29,17 @@
         <div class="legend" aria-hidden="true">
           <span><i class="key bar fail"></i>Failed logins</span>
           <span><i class="key bar other"></i>Other events</span>
-          <span><i class="key dot ok"></i>Batch matches chain</span>
-          <span><i class="key dot bad"></i>Tampered</span>
-          <span><i class="key dot pending"></i>Not verified yet</span>
-          <span><i class="key ring"></i>Heartbeat</span>
-          <span><i class="key gap"></i>No seals</span>
         </div>
       </div>
       <div class="timeline" id="timeline"></div>
+      <div class="legend seal-legend" aria-hidden="true">
+        <span class="legend-title">Seals</span>
+        <span><i class="key dot ok"></i>Matches chain</span>
+        <span><i class="key dot bad"></i>Tampered</span>
+        <span><i class="key dot pending"></i>Not verified yet</span>
+        <span><i class="key ring"></i>Heartbeat</span>
+        <span><i class="key gap"></i>No seals</span>
+      </div>
       <div class="chart-tip" id="chart-tip" role="status" hidden></div>
     </section>
     <section class="panel logs">
