@@ -81,11 +81,13 @@ async function checkPackage(pkg) {
   const url = document.getElementById("rpc").value.trim();
   const { chainId } = parseTarId(pkg.alert.tarId);
   const networkId = parseInt(await rpc(url, "eth_chainId", []), 16);
+  const { chainId: streamChainId } = parseTarId(pkg.streamTarId);
   const alertRecordOk = "0x" + (await sha256Hex(pkg.alert.record)) === await chainChecksum(url, pkg.alert.tarId, pkg.alert.version);
   const record = JSON.parse(pkg.alert.record);
   const anchored = (record.bundle?.objects || []).find((o) => o.type === "artifact")?.hashes?.["SHA-256"];
   const indicatorOk = anchored === (await sha256B64(jcs(pkg.alert.indicator)));
   const listed = pkg.alert.indicator.x_logseal_evidence?.lines || [];
+  const streamOk = pkg.alert.indicator.x_logseal_evidence?.stream_tar_id === pkg.streamTarId;
   const batchOk = {};
   const lines = [];
   for (const { version, entry } of pkg.lines) {
@@ -94,10 +96,14 @@ async function checkPackage(pkg) {
     const payload = raw ? JSON.parse(raw) : null;
     const leaf = await sha256Hex(jcs(entry));
     lines.push({ seq: entry.seq, version,
-      ok: !!payload && payload.leaves[leafIndex(payload, entry.seq)] === leaf && batchOk[version] && listed.some((l) => l.seq === entry.seq && l.leaf === leaf) });
+      ok: !!payload && payload.leaves[leafIndex(payload, entry.seq)] === leaf && batchOk[version] && listed.some((l) => l.seq === entry.seq && l.leaf === leaf && l.version === version) });
   }
-  return { rightNetwork: chainId === networkId, networkId, chainId, alertRecordOk, indicatorOk, lines,
-    ok: chainId === networkId && alertRecordOk && indicatorOk && lines.length > 0 && lines.every((l) => l.ok) };
+  const expected = new Set(listed.map((l) => `${l.seq}:${l.leaf}:${l.version}`));
+  const supplied = await Promise.all(pkg.lines.map(async ({ entry, version }) => `${entry.seq}:${await sha256Hex(jcs(entry))}:${version}`));
+  const evidenceSetOk = expected.size > 0 && supplied.length === expected.size && new Set(supplied).size === supplied.length && supplied.every((k) => expected.has(k));
+  const bothNetworksOk = chainId === networkId && streamChainId === networkId;
+  return { rightNetwork: bothNetworksOk, networkId, chainId, alertRecordOk, indicatorOk, streamOk, evidenceSetOk, lines,
+    ok: bothNetworksOk && alertRecordOk && indicatorOk && streamOk && evidenceSetOk && lines.length > 0 && lines.every((l) => l.ok) };
 }
 
 async function sha256Hex(text) {
@@ -192,6 +198,8 @@ function showPackage(pkg, r) {
       ${li(r.rightNetwork, `RPC endpoint is on chain ${r.networkId}, the chain named in the TAR ids (${r.chainId})`)}
       ${li(r.alertRecordOk, "The alert record matches its on-chain checksum")}
       ${li(r.indicatorOk, "The threat indicator matches the hash anchored by BCBCTI")}
+      ${li(r.streamOk, "The evidence stream TAR matches the one named by the alert")}
+      ${li(r.evidenceSetOk, "The package contains exactly the lines named by the alert")}
       ${r.lines.map((l) => li(l.ok, `Line ${l.seq}: named in the alert and sealed in batch ${l.version}`)).join("")}
     </ul>
     <pre>${esc(pkg.lines.map((l) => JSON.stringify(l.entry)).join("\n"))}</pre>
