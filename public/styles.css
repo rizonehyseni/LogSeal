@@ -72,6 +72,14 @@ button.small { height: 32px; padding: 0 12px; font-size: 13px; border-radius: 6p
 @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+.log-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+#log-filter { width: min(250px, 28vw); height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid #2e2e2e; background: #050505; color: var(--text); font: 13px var(--mono); }
+#log-filter::placeholder { color: #737373; }
+#log-filter:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+#log-filter[aria-invalid="true"] { border-color: var(--bad); }
+.log-tools #log-count { white-space: nowrap; }
+.filter-error { margin: -4px 0 10px; color: var(--bad); font-size: 12px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 
 .table-wrap { max-height: calc(100vh - 250px); overflow: auto; }
@@ -240,7 +248,7 @@ tr.empty td { padding: 40px 8px; }
 .seals li.empty-li { display: block; border: none; padding: 0; }
 
 /* More of the logo's voice: Syne for labels and short headings */
-th, .seals .v, #log-count, .demo-label, .empty-state span, .integrity .stat .l {
+th, .seals .v, #log-count, .empty-state span, .integrity .stat .l {
   font-family: "Syne", var(--sans); font-weight: 700;
 }
 th { font-size: 12px; letter-spacing: 0.02em; }
@@ -249,7 +257,7 @@ th { font-size: 12px; letter-spacing: 0.02em; }
 .empty-state span { font-size: 15px; }
 .integrity .stat .l { font-weight: 700; font-size: 13px; }
 
-/* Calmer demo bar: attacker actions as red outlines */
+/* Calmer controls: attacker actions as red outlines */
 .control-bar button.danger { background: transparent; color: #ff7b72; border-color: rgba(248, 81, 73, 0.45); }
 .control-bar button.danger:hover { background: rgba(248, 81, 73, 0.12); border-color: rgba(248, 81, 73, 0.7); }
 
@@ -291,7 +299,6 @@ button.outline-bad:hover { background: rgba(248, 81, 73, 0.12); border-color: rg
 .drawer.wide { width: min(680px, 100vw); }
 .notice.clickable { cursor: pointer; }
 .notice.clickable:hover { border-color: #ff7b72; }
-
 /* The side column never grows taller than the main column: the security log
    sets the height, and the alert list scrolls inside its panel. */
 @media (min-width: 1101px) {
@@ -300,5 +307,8 @@ button.outline-bad:hover { background: rgba(248, 81, 73, 0.12); border-color: rg
   .side > .alerts-panel { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
   .alerts-panel .alerts { flex: 1 1 0; min-height: 0; overflow: auto; padding-right: 4px; }
 }
-/* Room under the page so the fixed control bar never covers the last rows */
-body.with-control-bar { padding-bottom: 64px; }
+@media (max-width: 700px) {
+  .logs > .panel-head { align-items: flex-start; flex-direction: column; }
+  .log-tools { width: 100%; margin-left: 0; }
+  #log-filter { width: auto; min-width: 0; flex: 1; }
+}

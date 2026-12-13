@@ -30,7 +30,8 @@ const ago = (iso) => {
 let status = null;
 let report = null; // last verification result
 let selectedSeq = null;
-let ipFilter = null; // show only this IP's lines in the security log
+let filterQuery = "";
+let currentLogEntries = [];
 let seenFindings = null;
 let flash = { seq: null, until: 0 }; // line highlighted after a jump from a finding // finding keys already shown, to announce new ones once
 const partnerChecks = {}; // alert id -> verification result
@@ -97,6 +98,22 @@ function lineResults() {
   return map;
 }
 
+const FILTER_FIELDS = new Set(["ip", "user", "event", "outcome", "detail"]);
+function parseLogFilter(query) {
+  const terms = [];
+  for (const token of query.trim().split(/\s+/).filter(Boolean)) {
+    const split = token.indexOf("=");
+    const field = (split < 0 ? "ip" : token.slice(0, split)).toLowerCase();
+    const pattern = split < 0 ? token : token.slice(split + 1);
+    if (!FILTER_FIELDS.has(field) || !pattern) {
+      return { terms: [], error: "Use ip=10.* or user=arta*. Separate conditions with spaces." };
+    }
+    const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+    terms.push({ field, matcher: new RegExp(`^${escaped}$`, "i") });
+  }
+  return { terms, error: "" };
+}
+
 function renderLogs(logs) {
   const results = lineResults();
   const deletedSeqs = new Set(
@@ -110,15 +127,19 @@ function renderLogs(logs) {
   });
   // Lines the verifier says were sealed but are no longer in the file.
   for (const seq of deletedSeqs) if (!present.has(seq)) rows.push({ seq, deleted: true });
-  const shown = (r) => !ipFilter || r.ip === ipFilter;
-  const logRows = rows.filter((r) => !r.deleted && shown(r)).slice(-300).reverse();
-  const deletedRows = ipFilter ? [] : rows.filter((r) => r.deleted).sort((a, b) => b.seq - a.seq);
+  const parsedFilter = parseLogFilter(filterQuery);
+  const matches = (row) => parsedFilter.terms.every(({ field, matcher }) => matcher.test(String(row[field] ?? "")));
+  const logRows = rows.filter((r) => !r.deleted && matches(r)).slice(-300).reverse();
+  const deletedRows = filterQuery.trim() ? [] : rows.filter((r) => r.deleted).sort((a, b) => b.seq - a.seq);
 
-  $("log-count").innerHTML = ipFilter
-    ? `<button class="filter-chip" id="clear-filter" title="Show all lines"><span class="mono">${esc(ipFilter)}</span> ${plural(logRows.length, "line")} <span aria-hidden="true">×</span></button>`
-    : `${logs.length} lines`;
-  if (logs.length === 0 && deletedRows.length === 0) {
-    $("log-rows").innerHTML = `<tr class="empty"><td colspan="7"><div class="empty-state"><img src="favicon.svg" alt="" width="96" /><span>No log lines yet. Start traffic to begin.</span></div></td></tr>`;
+  $("filter-error").textContent = parsedFilter.error;
+  $("filter-error").hidden = !parsedFilter.error;
+  $("log-filter").setAttribute("aria-invalid", parsedFilter.error ? "true" : "false");
+  $("clear-log-filter").disabled = !filterQuery;
+  $("log-count").textContent = filterQuery.trim() ? `${logRows.length} of ${logs.length} lines` : `${logs.length} lines`;
+  if (logRows.length === 0 && deletedRows.length === 0) {
+    const message = logs.length === 0 ? "No log lines yet. Start traffic to begin." : "No lines match this filter.";
+    $("log-rows").innerHTML = `<tr class="empty"><td colspan="7"><div class="empty-state"><img src="favicon.svg" alt="" width="96" /><span>${message}</span></div></td></tr>`;
     return;
   }
   // Show each deleted line where it used to be: before the first remaining
@@ -500,6 +521,7 @@ async function refresh() {
     const [logs, seals, alerts, latest] = await Promise.all([api("/logs"), api("/seals"), api("/alerts"),
       // Optional: a failed check result must not stop the log from updating.
       api("/verify/latest").catch(() => ({ report: null }))]);
+    currentLogEntries = logs;
     if (latest.report && (!report || latest.report.checkedAt > report.checkedAt)) setReport(latest.report, true);
     alertIps = new Set(alerts.map((a) => a.ip));
     const versions = seals.map((x) => x.version);
@@ -603,21 +625,23 @@ function setReport(next, automatic) {
 }
 
 function setIpFilter(ip) {
-  ipFilter = ip;
-  refresh();
+  filterQuery = ip ? `ip=${ip}` : "";
+  $("log-filter").value = filterQuery;
+  renderLogs(currentLogEntries);
   if (ip) $("log-rows").closest(".panel").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 // Scrolls to a line and flashes it. Clears the IP filter if it hides the line.
 function jumpToLine(seq) {
-  ipFilter = null;
+  filterQuery = "";
+  $("log-filter").value = "";
   flash = { seq, until: Date.now() + 2500 };
   refresh().then(() => document.querySelector(`#log-rows tr[data-seq="${seq}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
 }
 
 $("alerts").addEventListener("click", (e) => {
   const ip = e.target.closest("[data-ip]")?.dataset.ip;
-  if (ip) setIpFilter(ipFilter === ip ? null : ip);
+  if (ip) setIpFilter(filterQuery === `ip=${ip}` ? null : ip);
 });
 $("verdict").addEventListener("click", (e) => {
   if (e.target.closest("#open-findings")) openFindings();
@@ -627,16 +651,24 @@ $("findings").addEventListener("click", (e) => {
   if (tr) jumpToLine(Number(tr.dataset.seq));
 });
 $("findings-close").onclick = closeFindings;
-$("log-count").addEventListener("click", (e) => {
-  if (e.target.closest("#clear-filter")) setIpFilter(null);
+$("log-filter").addEventListener("input", (e) => {
+  filterQuery = e.target.value;
+  renderLogs(currentLogEntries);
 });
+$("clear-log-filter").onclick = () => {
+  filterQuery = "";
+  $("log-filter").value = "";
+  renderLogs(currentLogEntries);
+  $("log-filter").focus();
+};
 $("reset").onclick = (e) =>
   action(e.target, null, async () => {
     if (!confirm("Start a new log stream? The current log and its seals are cleared from this dashboard.")) return;
     await api("/reset", { method: "POST" });
     report = null;
     seenFindings = null;
-    ipFilter = null;
+    filterQuery = "";
+    $("log-filter").value = "";
     closeProof();
     closeFindings();
     Object.keys(partnerChecks).forEach((k) => delete partnerChecks[k]);
@@ -653,7 +685,7 @@ document.addEventListener("keydown", (e) => {
 });
 $("log-rows").addEventListener("click", (e) => {
   const ip = e.target.closest(".ip-link")?.dataset.ip;
-  if (ip) return setIpFilter(ipFilter === ip ? null : ip);
+  if (ip) return setIpFilter(filterQuery === `ip=${ip}` ? null : ip);
   const tr = e.target.closest("tr[data-seq]");
   if (tr && !tr.classList.contains("deleted") && tr.dataset.status !== "inserted") showProof(Number(tr.dataset.seq));
 });
