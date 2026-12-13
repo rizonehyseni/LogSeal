@@ -1,6 +1,6 @@
 # LogSeal demo video: script (2:00)
 
-About 235 words of voice-over at roughly 115 words a minute, so there is room to breathe. Read it aloud once while clicking through, and trim the voice-over, not the clicks, if it runs long. Builds on Siona's first draft (`LogSeal_demo_voiceover.md`).
+About 255 words of voice-over, roughly 125 words a minute: brisk but clear. If it feels rushed, trim scene 2 and scene 8 first. Read it aloud once while clicking through, and trim the voice-over, not the clicks, if it runs long. Builds on Siona's first draft (`LogSeal_demo_voiceover.md`).
 
 ## Before recording
 
