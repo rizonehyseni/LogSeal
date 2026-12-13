@@ -121,13 +121,15 @@
         const [tone, label] = STATUS[s.status] ?? ["", s.status];
         return `<tr><td><div class="src-name">${icon(s.type)}<div><strong>${esc(s.name)}</strong><br><span class="muted small">${esc(TYPES[s.type]?.label ?? s.type)}</span></div></div></td>
           <td><span class="src-status ${tone}">${esc(label)}</span></td>
-          <td>${esc(ago(s.lastEventAt))}</td><td class="num">${s.events}</td></tr>`;
+          <td>${esc(ago(s.lastEventAt))}</td><td class="num">${s.events}</td>
+          <td class="num ${s.rejectedEvents ? "bad-text" : ""}">${Number(s.rejectedEvents ?? 0)}</td>
+          <td class="src-error" title="${esc(s.lastRejectedAt ?? "")}">${s.lastError ? esc(s.lastError) : "—"}</td></tr>`;
       })
       .join("");
     body.innerHTML = `
       ${healthPanel}
       ${rows
-        ? `<table class="src-table"><thead><tr><th>Source</th><th>Status</th><th>Last event</th><th class="num">Events</th></tr></thead><tbody>${rows}</tbody></table>`
+        ? `<table class="src-table"><thead><tr><th>Source</th><th>Status</th><th>Last event</th><th class="num">Events</th><th class="num">Rejected</th><th>Last error</th></tr></thead><tbody>${rows}</tbody></table>`
         : `<div class="empty-state"><img src="favicon.svg" alt="" width="56" /><span>No sources yet.</span></div>`}
       <div class="src-actions">${wizard ? "" : `<button class="primary small" data-src="start">Add log source</button>`}</div>
       ${wizard ? renderWizard() : ""}`;

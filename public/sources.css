@@ -2,6 +2,7 @@
 .src-table { width: 100%; margin: 8px 0 14px; }
 .src-table td { white-space: normal; vertical-align: top; }
 .src-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.src-table .src-error { max-width: 280px; color: var(--muted); overflow-wrap: anywhere; }
 .src-health { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 8px 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 12px; }
 .src-health strong { color: var(--text); margin-right: 4px; }
 .src-health .src-status { font-style: normal; }
