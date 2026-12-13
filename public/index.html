@@ -12,13 +12,6 @@
     <div class="brand">
       <h1><img src="logo-lockup.svg" alt="LogSeal" width="150" height="51" class="logo" /></h1>
     </div>
-    <form class="top-search" id="filter-form" role="search">
-      <label class="sr-only" for="log-filter">Log filter expression</label>
-      <input id="log-filter" type="text" enterkeyhint="search" placeholder="Search logs" title="Use case-insensitive regular expressions in field=pattern filters; join conditions with +, e.g. ip=^10\. + user=arta.*." autocomplete="off" spellcheck="false" />
-      <!-- Lucide Search icon, used under the ISC License: https://lucide.dev/icons/search -->
-      <button class="icon-button submit-filter" type="submit" aria-label="Apply filter" title="Apply filter"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg></button>
-      <button class="icon-button clear-filter" id="clear-log-filter" type="button" aria-label="Clear filter" title="Clear filter" disabled>×</button>
-    </form>
     <div class="top-right">
       <span id="services" class="services"></span>
       <a href="verify.html" target="_blank" rel="noopener">Check a proof file</a>
@@ -59,6 +52,14 @@
     <section class="panel logs">
       <div class="panel-head">
         <h2>Security log <span class="stream" id="stream"></span></h2>
+        <form class="log-tools" id="filter-form" role="search">
+          <label class="sr-only" for="log-filter">Log filter expression</label>
+          <input id="log-filter" type="text" enterkeyhint="search" placeholder="Search logs" title="Use case-insensitive regular expressions in field=pattern filters; join conditions with +, e.g. ip=^10\. + user=arta.*." autocomplete="off" spellcheck="false" />
+          <!-- Lucide Search icon, used under the ISC License: https://lucide.dev/icons/search -->
+          <button class="icon-button submit-filter" type="submit" aria-label="Apply filter" title="Apply filter"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg></button>
+          <button class="icon-button clear-filter" id="clear-log-filter" type="button" aria-label="Clear filter" title="Clear filter" disabled>×</button>
+          <span class="muted" id="log-count"></span>
+        </form>
       </div>
       <p id="filter-error" class="filter-error" role="status" hidden></p>
       <div class="table-wrap">

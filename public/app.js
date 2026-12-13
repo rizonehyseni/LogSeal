@@ -141,6 +141,7 @@ function renderLogs(logs) {
   $("filter-error").hidden = !parsedFilter.error;
   $("log-filter").setAttribute("aria-invalid", parsedFilter.error ? "true" : "false");
   $("clear-log-filter").disabled = !$("log-filter").value;
+  $("log-count").textContent = filterQuery.trim() ? logRows.length + " of " + logs.length + " lines" : logs.length + " lines";
   if (logRows.length === 0 && deletedRows.length === 0) {
     const message = logs.length === 0 ? "No log lines yet. Start traffic to begin." : "No lines match this filter.";
     $("log-rows").innerHTML = `<tr class="empty"><td colspan="7"><div class="empty-state"><img src="favicon.svg" alt="" width="96" /><span>${message}</span></div></td></tr>`;
