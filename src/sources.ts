@@ -13,6 +13,9 @@ export interface SourceRecord {
   addedAt: string;
   lastEventAt: string | null;
   events: number;
+  rejectedEvents?: number;
+  lastRejectedAt?: string | null;
+  lastError?: string | null;
 }
 
 export const SOURCE_TYPES: SourceType[] = ["ssh-file", "journald", "simulator", "sentinel", "splunk", "elastic", "json"];
@@ -32,7 +35,7 @@ function guessType(name: string): SourceType {
 export function addSource(name: string, type?: SourceType): SourceRecord {
   let s = list().find((x) => x.name === name);
   if (!s) {
-    s = { name, type: type ?? guessType(name), addedAt: new Date().toISOString(), lastEventAt: null, events: 0 };
+    s = { name, type: type ?? guessType(name), addedAt: new Date().toISOString(), lastEventAt: null, events: 0, rejectedEvents: 0, lastRejectedAt: null, lastError: null };
     list().push(s);
     save();
   }
@@ -45,6 +48,16 @@ export function touchSource(name: string, type?: SourceType): void {
   s.lastEventAt = new Date().toISOString();
   s.events += 1;
   // Saved with the log state on the next write; no extra disk write per event.
+}
+
+/** Keep payload validation failures visible for operators and source owners. */
+export function noteSourceRejections(name: string, messages: string[]): void {
+  if (!messages.length) return;
+  const source = addSource(name);
+  source.rejectedEvents = (source.rejectedEvents ?? 0) + messages.length;
+  source.lastRejectedAt = new Date().toISOString();
+  source.lastError = messages.at(-1)!.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 200);
+  save();
 }
 
 /** The SSH source configured with LOG_SOURCE, shown even before its first event. */
@@ -83,5 +96,8 @@ export function resetSourceCounts(): void {
   for (const s of list()) {
     s.lastEventAt = null;
     s.events = 0;
+    s.rejectedEvents = 0;
+    s.lastRejectedAt = null;
+    s.lastError = null;
   }
 }

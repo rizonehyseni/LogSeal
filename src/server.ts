@@ -14,7 +14,7 @@ import { startIngest } from "./ingest.js";
 import { auditHtml, buildAudit } from "./audit.js";
 import { recordEvent } from "./events.js";
 import { normalizeEvent } from "./normalize.js";
-import { addSource, cleanSourceName, listSources, registerConfiguredSources, resetSourceCounts, SOURCE_TYPES, type SourceType } from "./sources.js";
+import { addSource, cleanSourceName, listSources, noteSourceRejections, registerConfiguredSources, resetSourceCounts, SOURCE_TYPES, type SourceType } from "./sources.js";
 import { checkNow, lastCleanCheck, latestReport, nextCheckAt, resetMonitor, startMonitor } from "./monitor.js";
 import { forgeRecords, hideTracks, runAttack, startTraffic, stopTraffic, trafficRunning } from "./simulate.js";
 import { recoverNextSequence, resetStream, save, state } from "./state.js";
@@ -115,9 +115,13 @@ app.post("/api/ingest", (req, res) => {
   const accepted: { index: number; seq: number; late?: true }[] = [];
   const duplicates: { index: number; seq: number }[] = [];
   const rejected: { index: number; error: string }[] = [];
+  const sourceErrors: string[] = [];
   events.forEach((raw, index) => {
     const n = normalizeEvent(raw, source);
-    if ("error" in n) return void rejected.push({ index, error: n.error });
+    if ("error" in n) {
+      sourceErrors.push(n.error);
+      return void rejected.push({ index, error: n.error });
+    }
     const seen = n.key ? delivered.get(n.key) : undefined;
     if (seen !== undefined) return void duplicates.push({ index, seq: seen });
     const entry = recordEvent(n.entry, { detect: !n.late, source: { name: source }, deliveryKey: n.key });
@@ -128,6 +132,7 @@ app.post("/api/ingest", (req, res) => {
     }
     accepted.push(n.late ? { index, seq: entry.seq, late: true } : { index, seq: entry.seq });
   });
+  noteSourceRejections(source, sourceErrors);
   res.status(accepted.length || duplicates.length ? 202 : 400).json({ accepted, duplicates, rejected });
 });
 
