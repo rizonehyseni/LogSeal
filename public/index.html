@@ -18,19 +18,19 @@
       <span class="sidebar-label">Menu</span>
     </button>
     <nav id="sidebar-navigation" class="sidebar-navigation">
-      <a class="sidebar-link active" href="#overview" title="Overview" aria-current="page">
+      <a class="sidebar-link active" href="#overview" data-page="overview" title="Overview" aria-current="page">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10M9 20v-6h6v6" /></svg><span class="sidebar-label">Overview</span>
       </a>
-      <a class="sidebar-link" href="#verdict" title="Integrity">
+      <a class="sidebar-link" href="#integrity" data-page="integrity" title="Integrity">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg><span class="sidebar-label">Integrity</span>
       </a>
-      <a class="sidebar-link" href="#security-log" title="Security log">
+      <a class="sidebar-link" href="#logs" data-page="logs" title="Security log">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8M8 12h8M8 15h5"/></svg><span class="sidebar-label">Security log</span>
       </a>
-      <a class="sidebar-link" href="#threat-alerts" title="Threat alerts">
+      <a class="sidebar-link" href="#alerts" data-page="alerts" title="Threat alerts">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/><path d="M12 6v4M12 13h.01"/></svg><span class="sidebar-label">Threat alerts</span>
       </a>
-      <a class="sidebar-link" href="#sealed-batches" title="Sealed batches">
+      <a class="sidebar-link" href="#batches" data-page="batches" title="Sealed batches">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v5H4zM4 14h16v5H4zM8 7.5h.01M8 16.5h.01M12 7.5h5M12 16.5h5"/></svg><span class="sidebar-label">Sealed batches</span>
       </a>
       <div class="sidebar-divider" role="presentation"></div>
@@ -41,84 +41,88 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6zM9 7h6M9 11h6M9 15h3M15 18l2 2 4-4"/></svg><span class="sidebar-label">Audit report</span>
       </a>
     </nav>
+    <div class="sidebar-footer" aria-label="Service status">
+      <span id="services" class="services"></span>
+    </div>
   </aside>
   <header class="top">
     <div class="brand">
       <h1><img src="logo-lockup.svg" alt="LogSeal" width="175" height="60" class="logo" /></h1>
     </div>
     <div class="top-right">
-      <span id="services" class="services"></span>
+      <a href="verify.html" target="_blank" rel="noopener">Check a proof file</a>
       <button id="verify" class="primary">Verify against blockchain</button>
     </div>
   </header>
 
-  <section id="verdict" class="panel integrity" aria-live="polite" aria-label="Integrity status"></section>
-
-  <main class="grid">
-    <div class="main-col">
-    <div class="overview" id="overview">
-    <section class="panel activity" aria-labelledby="activity-title">
-      <div class="panel-head">
-        <h2 id="activity-title">Activity, last 5 minutes</h2>
-        <div class="legend" aria-hidden="true">
-          <span><i class="key bar fail"></i>Failed logins</span>
-          <span><i class="key bar other"></i>Other events</span>
+  <main id="app-pages" class="app-pages">
+    <section class="page-view active" id="page-overview" data-page-view="overview">
+      <span id="verdict-home-slot" class="mount-point" hidden></span>
+      <section id="verdict" class="panel integrity" aria-live="polite"></section>
+      <div class="grid" id="overview-grid">
+        <div class="main-col">
+          <div class="overview" id="overview">
+            <section class="panel activity" aria-labelledby="activity-title">
+              <div class="panel-head">
+                <h2 id="activity-title">Activity, last 5 minutes</h2>
+                <div class="legend" aria-hidden="true"><span><i class="key bar fail"></i>Failed logins</span><span><i class="key bar other"></i>Other events</span></div>
+              </div>
+              <div class="timeline" id="timeline"></div>
+              <div class="legend seal-legend" aria-hidden="true"><span class="legend-title">Seals</span><span><i class="key dot ok"></i>Matches chain</span><span><i class="key dot bad"></i>Tampered</span></div>
+              <div class="chart-tip" id="chart-tip" role="status" hidden></div>
+            </section>
+            <section class="panel sources" aria-labelledby="sources-title">
+              <div class="panel-head"><h2 id="sources-title">Top sources</h2><span class="muted small">by failed logins</span></div>
+              <ol id="top-ips" class="top-ips"></ol>
+            </section>
+          </div>
+          <span id="logs-home-slot" class="mount-point" hidden></span>
+          <section class="panel logs" id="security-log">
+            <div class="panel-head">
+              <h2>Security log <span class="stream" id="stream"></span></h2>
+              <div class="log-tools">
+                <label class="sr-only" for="log-filter">Filter security log</label>
+                <input id="log-filter" type="search" placeholder="ip=10.*" title="Filter by field, e.g. ip=10.* or user=arta*. Use * as a wildcard; separate conditions with spaces." autocomplete="off" spellcheck="false" />
+                <button class="small quiet" id="clear-log-filter" type="button" disabled>Clear</button>
+                <span class="muted" id="log-count"></span>
+              <span id="time-filter-chip" class="time-filter-chip" hidden><span id="time-filter-label"></span><button id="clear-time-filter" type="button" class="quiet small" aria-label="Clear chart time filter">Clear</button></span>
+              </div>
+            </div>
+            <p id="filter-error" class="filter-error" role="status" hidden></p>
+            <div class="table-wrap"><table><thead><tr><th>#</th><th>Time</th><th>Event</th><th>User</th><th>IP</th><th>Detail</th><th>Batch</th></tr></thead><tbody id="log-rows"></tbody></table></div>
+          </section>
         </div>
-      </div>
-      <div class="timeline" id="timeline"></div>
-      <div class="legend seal-legend" aria-hidden="true">
-        <span class="legend-title">Seals</span>
-        <span><i class="key dot ok"></i>Matches chain</span>
-        <span><i class="key dot bad"></i>Tampered</span>
-        <span><i class="key gap"></i>No seals</span>
-      </div>
-      <div class="chart-tip" id="chart-tip" role="status" hidden></div>
-    </section>
-    <section class="panel sources" aria-labelledby="sources-title">
-      <div class="panel-head">
-        <h2 id="sources-title">Top sources</h2>
-        <span class="muted small">by failed logins</span>
-      </div>
-      <ol id="top-ips" class="top-ips"></ol>
-    </section>
-    </div>
-    <section class="panel logs" id="security-log">
-      <div class="panel-head">
-        <h2>Security log <span class="stream" id="stream"></span></h2>
-        <div class="log-tools">
-          <label class="sr-only" for="log-filter">Filter security log</label>
-          <input id="log-filter" type="search" placeholder="ip=10.*" title="Filter by field, e.g. ip=10.* or user=arta*. Use * as a wildcard; separate conditions with spaces." autocomplete="off" spellcheck="false" />
-          <button class="small quiet" id="clear-log-filter" type="button" disabled>Clear</button>
-          <span class="muted" id="log-count"></span>
-        </div>
-      </div>
-      <p id="filter-error" class="filter-error" role="status" hidden></p>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th>#</th><th>Time</th><th>Event</th><th>User</th><th>IP</th><th>Detail</th><th>Batch</th></tr>
-          </thead>
-          <tbody id="log-rows"></tbody>
-        </table>
+        <aside class="side">
+          <span id="alerts-home-slot" class="mount-point" hidden></span>
+          <section class="panel alerts-panel" id="alerts-panel"><div class="panel-head"><h2>Threat alerts</h2></div><div id="alerts" class="alerts"></div></section>
+          <span id="seals-home-slot" class="mount-point" hidden></span>
+          <section class="panel seals-panel" id="seals-panel">
+            <div class="panel-head"><h2>Sealed batches</h2><a id="tar-link" class="mono small" target="_blank" rel="noopener"></a></div>
+            <ol id="seals" class="seals"></ol>
+          </section>
+        </aside>
       </div>
     </section>
-    </div>
 
-    <aside class="side">
-      <section class="panel alerts-panel" id="threat-alerts">
-        <div class="panel-head"><h2>Threat alerts</h2></div>
-        <div id="alerts" class="alerts"></div>
-      </section>
+    <section class="page-view" id="page-integrity" data-page-view="integrity" aria-label="Integrity">
+      <div id="integrity-verdict-host" class="page-host"></div>
+      <section class="panel chart-panel" aria-labelledby="integrity-chart-title"><div class="panel-head"><h2 id="integrity-chart-title">Verification by batch</h2><span id="integrity-chart-summary" class="chart-summary"></span></div><div id="integrity-chart" class="integrity-chart"></div></section>
+    </section>
 
-      <section class="panel seals-panel" id="sealed-batches">
-        <div class="panel-head">
-          <h2>Sealed batches</h2>
-          <a id="tar-link" class="mono small" target="_blank" rel="noopener"></a>
-        </div>
-        <ol id="seals" class="seals"></ol>
-      </section>
+    <section class="page-view" id="page-logs" data-page-view="logs" aria-label="Security log">
+      <div id="logs-page-host" class="page-host"></div>
+    </section>
 
-    </aside>
+    <section class="page-view" id="page-alerts" data-page-view="alerts" aria-label="Threat alerts">
+      <section class="panel chart-panel" aria-labelledby="alert-chart-title"><div class="panel-head"><h2 id="alert-chart-title">Alert sources</h2></div><div id="alert-source-chart" class="interactive-chart"></div></section>
+      <div id="alerts-page-host" class="page-host"></div>
+    </section>
+
+    <section class="page-view" id="page-batches" data-page-view="batches" aria-label="Sealed batches">
+      <section class="panel chart-panel" aria-labelledby="batch-chart-title"><div class="panel-head"><h2 id="batch-chart-title">Lines sealed per batch</h2></div><div id="batch-volume-chart" class="interactive-chart"></div></section>
+      <section id="selected-batch-details" class="panel selected-batch-details" aria-live="polite" hidden><div class="panel-head"><h2>Batch details</h2><button id="close-batch-details" class="quiet small" type="button" aria-label="Close batch details">Close</button></div><div id="selected-batch-content"></div></section>
+      <div id="batches-page-host" class="page-host"></div>
+    </section>
   </main>
 
   <aside id="proof-panel" class="drawer" role="dialog" aria-labelledby="proof-title" hidden>

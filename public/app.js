@@ -1,6 +1,45 @@
 const $ = (id) => document.getElementById(id);
 const sidebarToggle = $("sidebar-toggle");
-const sidebarLinks = [...document.querySelectorAll(".sidebar-link[href^='#']")];
+const sidebarLinks = [...document.querySelectorAll(".sidebar-link[data-page]")];
+const pageViews = [...document.querySelectorAll("[data-page-view]")];
+const pageNames = new Set(pageViews.map((view) => view.dataset.pageView));
+const pageMounts = [
+  { page: "integrity", node: $("verdict"), home: $("verdict-home-slot"), host: $("integrity-verdict-host") },
+  { page: "logs", node: $("security-log"), home: $("logs-home-slot"), host: $("logs-page-host") },
+  { page: "alerts", node: $("alerts-panel"), home: $("alerts-home-slot"), host: $("alerts-page-host") },
+  { page: "batches", node: $("seals-panel"), home: $("seals-home-slot"), host: $("batches-page-host") },
+];
+function restorePageMounts() {
+  pageMounts.forEach(({ node, home }) => home.parentNode.insertBefore(node, home.nextSibling));
+}
+function showPage(name, updateAddress = false) {
+  const page = pageNames.has(name) ? name : "overview";
+  restorePageMounts();
+  const selectedMount = pageMounts.find((mount) => mount.page === page);
+  if (selectedMount) selectedMount.host.appendChild(selectedMount.node);
+  pageViews.forEach((view) => view.classList.toggle("active", view.dataset.pageView === page));
+  sidebarLinks.forEach((link) => {
+    const active = link.dataset.page === page;
+    link.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+  if (updateAddress && location.hash !== `#${page}`) history.pushState(null, "", `#${page}`);
+  window.scrollTo(0, 0);
+}
+document.addEventListener("click", (event) => {
+  const link = event.target.closest("[data-page]");
+  if (!link) return;
+  event.preventDefault();
+  showPage(link.dataset.page, true);
+  if (link.dataset.page === "overview") renderTimeline(lastLogs, lastSeals);
+});
+window.addEventListener("popstate", () => {
+  const page = location.hash.slice(1);
+  showPage(page);
+  if (!page || page === "overview") renderTimeline(lastLogs, lastSeals);
+});
+showPage(location.hash.slice(1));
 const setSidebarExpanded = (expanded) => {
   document.body.classList.toggle("sidebar-expanded", expanded);
   sidebarToggle.setAttribute("aria-expanded", String(expanded));
@@ -12,14 +51,6 @@ let sidebarExpanded = false;
 try { sidebarExpanded = localStorage.getItem("logseal-sidebar-expanded") === "true"; } catch {}
 setSidebarExpanded(sidebarExpanded);
 sidebarToggle.addEventListener("click", () => setSidebarExpanded(!document.body.classList.contains("sidebar-expanded")));
-sidebarLinks.forEach((link) => link.addEventListener("click", () => {
-  sidebarLinks.forEach((item) => {
-    const active = item === link;
-    item.classList.toggle("active", active);
-    if (active) item.setAttribute("aria-current", "page");
-    else item.removeAttribute("aria-current");
-  });
-}));
 const api = async (path, opts = {}) => {
   const res = await fetch(`/api${path}`, {
     headers: { "Content-Type": "application/json" },
@@ -51,7 +82,9 @@ const ago = (iso) => {
 let status = null;
 let report = null; // last verification result
 let selectedSeq = null;
+let selectedBatchVersion = null;
 let filterQuery = ""; // log filter, e.g. "ip=10.* user=arta*"
+let selectedTimeRange = null;
 let currentLogEntries = [];
 let seenFindings = null;
 let lastAlerts = [];
@@ -157,17 +190,20 @@ function renderLogs(logs) {
   for (const seq of deletedSeqs) if (!present.has(seq)) rows.push({ seq, deleted: true });
   const filter = parseLogFilter(filterQuery);
   const active = Boolean(filterQuery.trim());
-  const matches = (r) => !filter.error && filter.terms.every(({ field, matcher }) => fieldValues(r, field).some((v) => matcher.test(v)));
+  const inSelectedTime = (r) => !selectedTimeRange || (Date.parse(r.ts) >= selectedTimeRange.from && Date.parse(r.ts) < selectedTimeRange.to);
+  const matches = (r) => !filter.error && inSelectedTime(r) && filter.terms.every(({ field, matcher }) => fieldValues(r, field).some((v) => matcher.test(v)));
   const logRows = rows.filter((r) => !r.deleted && matches(r)).slice(-300).reverse();
-  const deletedRows = active ? [] : rows.filter((r) => r.deleted).sort((a, b) => b.seq - a.seq);
+  const deletedRows = active || selectedTimeRange ? [] : rows.filter((r) => r.deleted).sort((a, b) => b.seq - a.seq);
 
   $("filter-error").textContent = filter.error;
   $("filter-error").hidden = !filter.error;
   $("log-filter").setAttribute("aria-invalid", filter.error ? "true" : "false");
-  $("clear-log-filter").disabled = !active;
-  $("log-count").textContent = active ? `${logRows.length} of ${logs.length} lines` : `${logs.length} lines`;
+  $("clear-log-filter").disabled = !active && !selectedTimeRange;
+  $("time-filter-chip").hidden = !selectedTimeRange;
+  if (selectedTimeRange) $("time-filter-label").textContent = `${time(new Date(selectedTimeRange.from).toISOString())}–${time(new Date(selectedTimeRange.to).toISOString())}`;
+  $("log-count").textContent = selectedTimeRange ? `${logRows.length} in window` : active ? `${logRows.length} of ${logs.length} lines` : `${logs.length} lines`;
   if (logRows.length === 0 && deletedRows.length === 0) {
-    const message = logs.length === 0 ? "No log lines yet. Start traffic to begin." : "No lines match this filter.";
+    const message = logs.length === 0 ? "No log lines yet. Start traffic to begin." : selectedTimeRange ? "No events in this time window." : "No lines match this filter.";
     $("log-rows").innerHTML = `<tr class="empty"><td colspan="7"><div class="empty-state"><img src="favicon.svg" alt="" width="96" /><span>${message}</span></div></td></tr>`;
     return;
   }
@@ -251,12 +287,136 @@ function renderSeals(seals) {
         }
         // Each batch carries the checksum of the one before: drawn as a link.
         const link = s.version > 1 ? `<span class="link ${b && !b.chainLinkOk && b.status !== "record-altered" ? "broken" : ""}" aria-hidden="true"></span>` : "";
-        return `<li class="${[bad ? "bad" : "", isFresh(s.version) ? "fresh" : ""].join(" ")}">
+        return `<li class="seal-row ${[bad ? "bad" : "", isFresh(s.version) ? "fresh" : "", selectedBatchVersion === s.version ? "selected" : ""].join(" ")}" data-action="show-batch" data-version="${s.version}" tabindex="0" role="button" aria-label="Inspect batch v${s.version}">
           <span class="v">v${s.version}</span>
           <span><span>${s.heartbeat || s.count === 0 ? "Heartbeat, no new lines" : s.firstSeq === s.lastSeq ? `Line ${s.firstSeq}` : `Lines ${s.firstSeq}–${s.lastSeq}`}</span><br><span class="sum" title="${esc(s.checksum)}">${short(s.checksum.toLowerCase(), 14)}</span></span>
           <span class="state ${b ? (bad ? "bad" : "ok") : ""}">${state}</span>${link}</li>`;
       })
       .join("") || `<li class="empty-li"><div class="empty-state"><img src="favicon.svg" alt="" width="56" /><span>Nothing sealed yet.</span></div></li>`;
+  renderIntegrityChart(seals);
+  renderBatchVolumeChart(seals);
+}
+
+function renderIntegrityChart(seals) {
+  const host = $("integrity-chart");
+  const recent = seals.slice(-32);
+  if (!recent.length) {
+    $("integrity-chart-summary").textContent = "Waiting for the first seal";
+    host.innerHTML = `<div class="empty-state"><img src="favicon.svg" alt="" width="56" /><span>No sealed batches to compare yet.</span></div>`;
+    return;
+  }
+  const byVersion = new Map((report?.batches ?? []).map((batch) => [batch.version, batch]));
+  const points = recent.map((seal) => {
+    const batch = byVersion.get(seal.version);
+    const state = !batch ? "pending" : batch.status === "intact" && batch.chainLinkOk ? "ok" : "bad";
+    const label = state === "ok" ? "Matches chain" : state === "bad" ? "Changed or broken" : "Not checked yet";
+    return { seal, state, label };
+  });
+  const counts = points.reduce((out, point) => (out[point.state]++, out), { ok: 0, bad: 0, pending: 0 });
+  $("integrity-chart-summary").textContent = `${counts.ok} verified · ${counts.bad} changed · ${counts.pending} unchecked`;
+  const W = 960, H = 190, left = 74, right = 20, plot = W - left - right;
+  const rowY = { ok: 48, pending: 94, bad: 140 };
+  const x = (i) => points.length === 1 ? left + plot / 2 : left + i * plot / (points.length - 1);
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("role", "group");
+  svg.setAttribute("aria-label", `Verification status for ${points.length} recent sealed batches`);
+  Object.entries(rowY).forEach(([state, y]) => {
+    svgEl("line", { x1: left, x2: W - right, y1: y, y2: y, class: "chart-grid" }, svg);
+    const label = svgEl("text", { x: left - 10, y: y + 4, "text-anchor": "end", class: "chart-axis" }, svg);
+    label.textContent = state === "ok" ? "Verified" : state === "bad" ? "Changed" : "Unchecked";
+  });
+  const path = points.map((point, i) => `${i ? "L" : "M"}${x(i)},${rowY[point.state]}`).join(" ");
+  svgEl("path", { d: path, class: "chart-link" }, svg);
+  points.forEach(({ seal, state, label }, i) => {
+    const px = x(i), py = rowY[state];
+    svgEl("line", { x1: px, x2: px, y1: py, y2: 164, class: `batch-stem ${state}` }, svg);
+    const dot = svgEl("circle", { cx: px, cy: py, r: 8, class: `batch-dot ${state} chart-action`, tabindex: "0", role: "button", "data-action": "show-batch", "data-version": seal.version,
+      "aria-label": `Inspect batch v${seal.version}` }, svg);
+    const title = svgEl("title", {}, dot);
+    title.textContent = `Batch v${seal.version}: ${label}${seal.count ? `, ${seal.count} lines` : ", heartbeat"}`;
+    if (i % Math.max(1, Math.ceil(points.length / 12)) === 0 || i === points.length - 1) {
+      const version = svgEl("text", { x: px, y: 182, "text-anchor": "middle", class: "chart-axis" }, svg);
+      version.textContent = `v${seal.version}`;
+    }
+  });
+  host.replaceChildren(svg);
+  const legend = document.createElement("div");
+  legend.className = "chart-legend";
+  legend.innerHTML = `<span><i class="ok"></i>Matches chain</span><span><i class="bad"></i>Changed</span><span><i></i>Unchecked</span>`;
+  host.append(legend);
+}
+
+function renderAlertSourceChart(alerts) {
+  const host = $("alert-source-chart");
+  const sources = new Map();
+  for (const alert of alerts) sources.set(alert.ip, (sources.get(alert.ip) ?? 0) + 1);
+  const rows = [...sources].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8);
+  if (!rows.length) {
+    host.innerHTML = `<div class="empty-state"><img src="favicon.svg" alt="" width="48" /><span>No alert sources yet.</span></div>`;
+    return;
+  }
+  const W = 820, rowH = 38, H = rows.length * rowH + 12, left = 146, right = 46, trackW = W - left - right;
+  const max = Math.max(...rows.map(([, count]) => count));
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("role", "group");
+  svg.setAttribute("aria-label", "Threat alerts by source IP. Select a row to filter the security log.");
+  rows.forEach(([ip, count], i) => {
+    const cy = 20 + i * rowH;
+    const label = svgEl("text", { x: left - 12, y: cy + 4, "text-anchor": "end", class: "chart-row-label" }, svg);
+    label.textContent = ip;
+    svgEl("rect", { x: left, y: cy - 8, width: trackW, height: 16, rx: 5, class: "chart-track" }, svg);
+    const barWidth = Math.max(4, trackW * count / max);
+    svgEl("rect", { x: left, y: cy - 8, width: barWidth, height: 16, rx: 5, class: "alert-source-bar" }, svg);
+    const amount = svgEl("text", { x: left + barWidth + 8, y: cy + 4, class: "chart-row-label" }, svg);
+    amount.textContent = String(count);
+    const hit = svgEl("rect", { x: 0, y: cy - rowH / 2, width: W, height: rowH, class: "chart-row-hit", tabindex: "0", role: "button",
+      "data-action": "filter-ip", "data-ip": ip, "aria-label": `Filter security log to ${ip}, ${count} alerts` }, svg);
+    const title = svgEl("title", {}, hit);
+    title.textContent = `${count} ${count === 1 ? "alert" : "alerts"} from ${ip}`;
+  });
+  host.replaceChildren(svg);
+}
+
+function renderBatchVolumeChart(seals) {
+  const host = $("batch-volume-chart");
+  const points = seals.slice(-24);
+  if (!points.length) {
+    host.innerHTML = `<div class="empty-state"><img src="favicon.svg" alt="" width="48" /><span>No sealed batches yet.</span></div>`;
+    return;
+  }
+  const W = 900, H = 210, left = 42, right = 18, top = 16, bottom = 34;
+  const plotW = W - left - right, plotH = H - top - bottom;
+  const max = Math.max(4, Math.ceil(Math.max(...points.map((point) => point.count)) / 2) * 2);
+  const y = (value) => top + plotH - value / max * plotH;
+  const slot = plotW / points.length, barW = Math.max(5, Math.min(26, slot * .58));
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("role", "group");
+  svg.setAttribute("aria-label", "Lines committed in each recent batch. Select a bar to inspect batch details.");
+  [0, max / 2, max].forEach((value) => {
+    const yy = y(value);
+    svgEl("line", { x1: left, x2: W - right, y1: yy, y2: yy, class: "chart-grid" }, svg);
+    const tick = svgEl("text", { x: left - 8, y: yy + 4, "text-anchor": "end", class: "chart-axis" }, svg);
+    tick.textContent = String(value);
+  });
+  const step = Math.max(1, Math.ceil(points.length / 12));
+  points.forEach((point, i) => {
+    const cx = left + i * slot + slot / 2, barHeight = plotH * point.count / max;
+    if (point.count > 0) svgEl("rect", { x: cx - barW / 2, y: y(point.count), width: barW, height: barHeight, rx: 4, class: "batch-volume-bar" }, svg);
+    else svgEl("circle", { cx, cy: y(0) - 2, r: 3, class: "batch-volume-zero" }, svg);
+    if (i % step === 0 || i === points.length - 1) {
+      const version = svgEl("text", { x: cx, y: H - 8, "text-anchor": "middle", class: "chart-axis" }, svg);
+      version.textContent = `v${point.version}`;
+    }
+    const hit = svgEl("rect", { x: left + i * slot, y: top, width: slot, height: plotH, class: "chart-row-hit", tabindex: "0", role: "button",
+      "data-action": "show-batch", "data-version": point.version,
+      "aria-label": `Inspect batch v${point.version}, ${point.count} ${point.count === 1 ? "line" : "lines"}` }, svg);
+    const title = svgEl("title", {}, hit);
+    title.textContent = `Batch v${point.version}: ${point.count} ${point.count === 1 ? "line" : "lines"}${point.count === 0 ? ", heartbeat" : ""}`;
+  });
+  host.replaceChildren(svg);
 }
 
 
@@ -479,6 +639,7 @@ function closeFindings() {
 }
 
 function renderAlerts(alerts) {
+  renderAlertSourceChart(alerts);
   if (!alerts.length) return ($("alerts").innerHTML = `<div class="empty-state"><img src="favicon.svg" alt="" width="56" /><span>No alerts.</span></div>`);
   $("alerts").innerHTML = alerts
     .slice()
@@ -606,7 +767,7 @@ function renderTimeline(logs = lastLogs, seals = lastSeals) {
   const yMax = Math.max(4, Math.ceil(peak / 2) * 2);
   const y = (v) => plotBottom - (v / yMax) * (plotBottom - pad.t);
 
-  const svg = svgEl("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img",
+  const svg = svgEl("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "group",
     "aria-label": `Events per 10 seconds over the last 5 minutes; ${fail.reduce((a, b) => a + b, 0)} failed logins` });
 
   // Recessive grid and axis
@@ -647,27 +808,16 @@ function renderTimeline(logs = lastLogs, seals = lastSeals) {
     }
     // Hit area: the whole slot, taller than the mark
     const from = start + i * BUCKET_MS;
-    svgEl("rect", { x: pad.l + i * slot, y: pad.t, width: slot, height: plotBottom - pad.t, class: "hit", tabindex: total ? 0 : -1,
+    svgEl("rect", { x: pad.l + i * slot, y: pad.t, width: slot, height: plotBottom - pad.t, class: "hit chart-hit", tabindex: 0, role: "button",
+      "aria-label": `Show events from ${time(new Date(from).toISOString())} to ${time(new Date(from + BUCKET_MS).toISOString())}`,
+      "data-action": "time-range", "data-from": from, "data-to": from + BUCKET_MS,
       "data-tip": `${time(new Date(from).toISOString())}–${time(new Date(from + BUCKET_MS).toISOString())}|${fail[i]} failed logins|${other[i]} other events` }, svg);
   }
 
-  // Seal track: one marker per sealed batch, gaps where sealing stopped
+  // Seal track: one marker per sealed batch
   svgEl("line", { x1: pad.l, x2: W - pad.r, y1: trackY, y2: trackY, class: "grid" }, svg);
   const byVersion = new Map((report?.batches ?? []).map((b) => [b.version, b]));
   const sealTime = new Map(seals.map((s) => [s.version, Date.parse(s.sealedAt)]));
-  for (const g of report?.gaps ?? []) {
-    const a = sealTime.get(g.afterVersion);
-    const b = g.beforeVersion === null ? Date.now() : sealTime.get(g.beforeVersion);
-    if (a === undefined || b === undefined || b < start) continue;
-    const x1 = x(Math.max(a, start));
-    const x2 = x(Math.min(b, end));
-    svgEl("rect", { x: x1, y: trackY - 9, width: Math.max(2, x2 - x1), height: 18, rx: 4, class: "gap",
-      "data-tip": `No seals for ${g.seconds} s|Logging was switched off` }, svg);
-    if (x2 - x1 > 90) {
-      const lbl = svgEl("text", { x: (x1 + x2) / 2, y: trackY + 4, class: "gap-label", "text-anchor": "middle" }, svg);
-      lbl.textContent = `No seals, ${g.seconds} s`;
-    }
-  }
   // Seals closer together than a marker's width are drawn as one marker with
   // a count. It takes the worst status in the group, so tampering always shows.
   const marks = [];
@@ -692,19 +842,27 @@ function renderTimeline(logs = lastLogs, seals = lastSeals) {
   for (const g of groups) {
     if (g.length === 1) {
       const m = g[0];
-      svgEl("circle", { cx: m.cx, cy: trackY, r: m.heartbeat ? 3.5 : 5, class: `seal ${m.state}${m.heartbeat ? " heartbeat" : ""}` }, svg);
-      svgEl("circle", { cx: m.cx, cy: trackY, r: 12, class: "hit", tabindex: 0,
+      svgEl("circle", { cx: m.cx, cy: trackY, r: m.heartbeat ? 3.5 : 9, class: `seal ${m.state}${m.heartbeat ? " heartbeat" : ""}` }, svg);
+      if (!m.heartbeat) {
+        const count = svgEl("text", { x: m.cx, y: trackY + 3.5, class: "seal-count", "text-anchor": "middle" }, svg);
+        count.textContent = m.s.count;
+      }
+      svgEl("circle", { cx: m.cx, cy: trackY, r: 12, class: "hit chart-hit", tabindex: 0, role: "button", "data-action": "show-batch", "data-version": m.s.version,
+        "aria-label": `Inspect batch v${m.s.version}`,
         "data-tip": `Batch v${m.s.version}, ${time(m.s.sealedAt)}|${m.what}|${m.verdictText}` }, svg);
       continue;
     }
     const cx = g.reduce((n, m) => n + m.cx, 0) / g.length;
     const state = g.reduce((w, m) => (rank[m.state] > rank[w] ? m.state : w), "ok");
     svgEl("circle", { cx, cy: trackY, r: 8, class: `seal cluster ${state}` }, svg);
+    const lineCount = g.reduce((sum, m) => sum + m.s.count, 0);
     const n = svgEl("text", { x: cx, y: trackY + 3.5, class: "cluster-n", "text-anchor": "middle" }, svg);
-    n.textContent = g.length;
+    n.textContent = lineCount || g.length;
     const rows = g.slice(0, 6).map((m) => `v${m.s.version}: ${m.what.replace("Heartbeat, no new lines", "heartbeat")}, ${m.verdictText}`);
+    rows.unshift(`${lineCount} log lines across ${g.length} batches`);
     if (g.length > 6) rows.push(`and ${g.length - 6} more`);
-    svgEl("circle", { cx, cy: trackY, r: 14, class: "hit", tabindex: 0,
+    svgEl("circle", { cx, cy: trackY, r: 14, class: "hit chart-hit", tabindex: 0, role: "button", "data-action": "show-batch-group", "data-versions": g.map((m) => m.s.version).join(","),
+      "aria-label": `Inspect ${g.length} batches`,
       "data-tip": `${g.length} batches, ${time(g[0].s.sealedAt)}–${time(g.at(-1).s.sealedAt)}|${rows.join("|")}` }, svg);
   }
 
@@ -872,18 +1030,66 @@ function setReport(next, automatic) {
   if (automatic && fresh.length) notice(`Automatic check found ${plural(fresh.length, "new finding")}. Click to view.`, "error", openFindings);
 }
 
+function setTimeFilter(from, to) {
+  selectedTimeRange = { from: Number(from), to: Number(to) };
+  filterQuery = "";
+  $("log-filter").value = "";
+  showPage("logs", true);
+  renderLogs(currentLogEntries);
+  setTimeout(() => $("security-log").scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+}
+
 function setIpFilter(ip) {
+  selectedTimeRange = null;
   filterQuery = ip ? `ip=${ip}` : "";
   $("log-filter").value = filterQuery;
   renderLogs(currentLogEntries);
   if (ip) $("log-rows").closest(".panel").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+function showBatchDetails(version) {
+  const seal = lastSeals.find((item) => item.version === Number(version));
+  if (!seal) return;
+  selectedBatchVersion = seal.version;
+  const batch = report?.batches.find((item) => item.version === seal.version);
+  const state = !batch ? "Not checked yet" : batch.status === "intact" && batch.chainLinkOk ? "Matches chain" : batch.status === "tampered" ? "Log lines changed" : "Record or chain link changed";
+  const linesText = seal.count === 0 ? "Heartbeat, no new lines" : seal.firstSeq === seal.lastSeq ? `Line ${seal.firstSeq}` : `Lines ${seal.firstSeq}–${seal.lastSeq}`;
+  $("selected-batch-content").innerHTML = `<dl class="kv batch-detail-kv">
+    <dt>Version</dt><dd>v${seal.version}</dd><dt>Sealed</dt><dd>${time(seal.sealedAt)}</dd>
+    <dt>Contents</dt><dd>${esc(linesText)}</dd><dt>Verification</dt><dd>${esc(state)}</dd>
+    <dt>Checksum</dt><dd class="mono">${esc(seal.checksum)}</dd>
+  </dl>${seal.count > 0 ? `<button class="small" type="button" data-action="show-batch-lines" data-seq="${seal.firstSeq}">View sealed lines</button>` : ""}`;
+  $("selected-batch-details").hidden = false;
+  document.querySelectorAll(".seal-row").forEach((row) => row.classList.toggle("selected", Number(row.dataset.version) === seal.version));
+  showPage("batches", true);
+  requestAnimationFrame(() => $("selected-batch-details").scrollIntoView({ behavior: "smooth", block: "start" }));
+}
+
+document.addEventListener("click", (event) => {
+  const action = event.target.closest("[data-action]");
+  if (!action) return;
+  if (action.dataset.action === "time-range") setTimeFilter(action.dataset.from, action.dataset.to);
+  if (action.dataset.action === "filter-ip") {
+    showPage("logs", true);
+    setIpFilter(action.dataset.ip);
+    setTimeout(() => $("security-log").scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+  }
+  if (action.dataset.action === "show-integrity") showPage("integrity", true);
+  if (action.dataset.action === "show-batch") showBatchDetails(action.dataset.version);
+  if (action.dataset.action === "show-batch-group") {
+    const versions = action.dataset.versions.split(",").map(Number);
+    showBatchDetails(versions.at(-1));
+  }
+  if (action.dataset.action === "show-batch-lines") jumpToLine(Number(action.dataset.seq));
+});
+
 // Scrolls to a line and flashes it. Clears the IP filter if it hides the line.
 function jumpToLine(seq) {
   filterQuery = "";
+  selectedTimeRange = null;
   $("log-filter").value = "";
   flash = { seq, until: Date.now() + 2500 };
+  if (document.querySelector(".page-view.active")?.dataset.pageView !== "overview") showPage("logs", true);
   refresh().then(() => document.querySelector(`#log-rows tr[data-seq="${seq}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
 }
 
@@ -895,7 +1101,14 @@ $("alerts").addEventListener("click", (e) => {
   const inv = e.target.closest("[data-investigate]")?.dataset.investigate;
   if (inv) return openIncident(inv);
   const ip = e.target.closest("[data-ip]")?.dataset.ip;
-  if (ip) setIpFilter(filterQuery === `ip=${ip}` ? null : ip);
+  if (ip) {
+    const fromOverview = document.querySelector(".page-view.active")?.dataset.pageView === "overview";
+    setIpFilter(filterQuery === `ip=${ip}` ? null : ip);
+    if (!fromOverview) {
+      showPage("logs", true);
+      setTimeout(() => $("security-log").scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+    }
+  }
 });
 $("verdict").addEventListener("click", (e) => {
   if (e.target.closest("#open-findings")) openFindings();
@@ -918,6 +1131,15 @@ $("clear-log-filter").onclick = () => {
   setIpFilter(null);
   $("log-filter").focus();
 };
+$("clear-time-filter").onclick = () => {
+  selectedTimeRange = null;
+  renderLogs(currentLogEntries);
+};
+$("close-batch-details").onclick = () => {
+  $("selected-batch-details").hidden = true;
+  selectedBatchVersion = null;
+  document.querySelectorAll(".seal-row").forEach((row) => row.classList.remove("selected"));
+};
 $("reset").onclick = (e) =>
   action(e.target, null, async () => {
     if (!confirm("Start a new log stream? The current log and its seals are cleared from this dashboard.")) return;
@@ -926,6 +1148,7 @@ $("reset").onclick = (e) =>
     seenFindings = null;
     lastCleanAt = null;
     filterQuery = "";
+    selectedTimeRange = null;
     $("log-filter").value = "";
     closeProof();
     closeFindings();
@@ -938,6 +1161,12 @@ function closeProof() {
 }
 $("proof-close").onclick = closeProof;
 document.addEventListener("keydown", (e) => {
+  const actionTarget = e.target.closest("[data-action]");
+  if ((e.key === "Enter" || e.key === " ") && actionTarget?.getAttribute("role") === "button" && !["BUTTON", "A"].includes(actionTarget.tagName)) {
+    e.preventDefault();
+    actionTarget.click();
+    return;
+  }
   if (e.key !== "Escape") return;
   if (!$("proof-panel").hidden) closeProof();
   if (!$("findings-panel").hidden) closeFindings();
