@@ -46,7 +46,10 @@ function Write-Queue([object[]]$Items) {
     $stream.Dispose()
   }
   if ([System.IO.File]::Exists($queuePath)) {
-    [System.IO.File]::Replace($tempPath, $queuePath, $null)
+    $backupPath = "$queuePath.bak"
+    if ([System.IO.File]::Exists($backupPath)) { [System.IO.File]::Delete($backupPath) }
+    [System.IO.File]::Replace($tempPath, $queuePath, $backupPath)
+    if ([System.IO.File]::Exists($backupPath)) { [System.IO.File]::Delete($backupPath) }
   } else {
     [System.IO.File]::Move($tempPath, $queuePath)
   }
@@ -183,7 +186,13 @@ while ($true) {
       }
     }
     $remaining = @($queue | Select-Object -Skip $batch.Count)
-    Write-Queue -Items $remaining
+    try {
+      Write-Queue -Items $remaining
+    } catch {
+      Write-Warning "LogSeal responded, but the local queue could not be updated. The events remain queued and safe to retry: $($_.Exception.Message)"
+      Start-Sleep -Seconds $PollSeconds
+      continue
+    }
     $retryDelay = 1
     $nextRetry = [DateTime]::MinValue
     Write-Host "Delivered $($batch.Count - $(@($response.rejected).Count)) event(s); $($remaining.Count) remain queued."
