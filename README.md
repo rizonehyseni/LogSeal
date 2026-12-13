@@ -28,12 +28,12 @@ npm start
 
 Open http://localhost:3000.
 
-The first `docker compose up` downloads the images, which takes a few minutes. The stack uses ports 8081 (BCBCTI), 6060 (Registry API), 8546 (local chain) and 5101 (explorer), so it can run alongside another Compellio stack.
+The first `docker compose up` downloads the images, which takes a few minutes. The stack uses the ports from Compellio's guide: 8080 (BCBCTI), 6060 (Registry API), 8545 (local chain) and 5100 (explorer). If one of them is taken on your machine, change the left-hand port in `docker-compose.yml` and set `CHAIN_RPC`, `BCBCTI_URL` or `EXPLORER_URL` to match.
 
 ## Demo in six steps
 
 1. **Start traffic.** Simulated staff activity is written to `data/logs/auth.log`. Every 8 lines, or after 30 seconds of silence, LogSeal anchors a batch or an empty heartbeat as a new version of the stream's TAR. Verification reports a gap after two missed intervals. Gap times use the app clock, so they are tamper-evident records rather than trusted timestamps.
-2. **Simulate attack.** Failed logins on the admin account from one IP, a successful login, a data export and a new owner account. After 5 failures LogSeal seals the evidence and sends a STIX indicator to BCBCTI. Click **Verify as partner** on the alert.
+2. **Simulate attack.** Failed logins on the admin account from one IP, a successful login, a data export and a new owner account. After 5 failures LogSeal seals the evidence and sends a STIX indicator to BCBCTI. Click **Investigate** on the alert for the incident timeline: the attacker's events in order, each with its seal status, plus the alert and the integrity checks. Click **Verify as partner** to check the alert as another organisation would.
 3. **Verify against blockchain.** Every batch is checked against its on-chain checksum. All green. LogSeal also runs this check on its own every 15 seconds, so nobody has to press the button for tampering to be found. Verification only reads: lines not sealed yet are listed as unchecked, never sealed by the check.
 4. **Edit the log file.** The attacker comes back later and makes the successful login look internal and deletes the account creation. (The demo seals any pending lines first, as if the next seal had already happened.) Within 15 seconds the automatic check reports it and names the exact lines. Click a finding to jump to its line, or click the attacker's IP in the alert to show only that IP's lines. It also reports lines that were inserted, moved out of order, or damaged so they no longer parse.
 5. **Stop logging.** The attacker stops the logging agent: nothing is logged or sealed. Wait a minute or more, restart logging, and verify: LogSeal reports the period with no seal. While idle, LogSeal seals an empty heartbeat batch every 30 seconds, so a gap in the anchors on the chain means sealing was stopped. The gap is measured with the block timestamps of the anchors, so batches added later with invented times cannot fill it.
@@ -137,9 +137,9 @@ All settings are environment variables with working defaults for the local stack
 | `HOST` | `127.0.0.1` | Interface to listen on. Only this machine can reach the dashboard unless you change it |
 | `DEMO_CONTROLS` | `true` | Set to `false` to remove the traffic, attack, tamper and reset controls |
 | `REGISTRY_URL` | `http://127.0.0.1:6060` | Compellio Registry API |
-| `CHAIN_RPC` | `http://127.0.0.1:8546` | Chain the Registry writes to, read directly by the verifier |
-| `EXPLORER_URL` | `http://127.0.0.1:5101` | Block explorer for contract links |
-| `BCBCTI_URL` | `http://127.0.0.1:8081/api` | BCBCTI TAXII server |
+| `CHAIN_RPC` | `http://127.0.0.1:8545` | Chain the Registry writes to, read directly by the verifier |
+| `EXPLORER_URL` | `http://127.0.0.1:5100` | Block explorer for contract links |
+| `BCBCTI_URL` | `http://127.0.0.1:8080/api` | BCBCTI TAXII server |
 | `BCBCTI_ENABLED` | `true` | Set to `false` to run without BCBCTI |
 | `BATCH_SIZE` | `8` | Log lines per sealed batch |
 | `SEAL_INTERVAL_SECONDS` | `30` | Also seal a partial batch once its oldest line is this old, and seal an empty heartbeat when nothing was logged for this long. `0` turns both off |

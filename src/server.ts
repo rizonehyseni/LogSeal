@@ -10,7 +10,7 @@ import { clear, leafOf, readAll } from "./logstore.js";
 import { registry } from "./registry.js";
 import { ensureProfile, lastSealedSeq, sealIfDue, sealingPaused, sealPending, setSealingPaused } from "./sealer.js";
 import { startIngest } from "./ingest.js";
-import { checkNow, latestReport, resetMonitor, startMonitor } from "./monitor.js";
+import { checkNow, lastCleanCheck, latestReport, resetMonitor, startMonitor } from "./monitor.js";
 import { forgeRecords, hideTracks, runAttack, startTraffic, stopTraffic, trafficRunning } from "./simulate.js";
 import { resetStream, save, state } from "./state.js";
 import { checkLineProof, proofFor } from "./verifier.js";
@@ -77,7 +77,7 @@ app.get("/api/alerts", (_req, res) => {
 
 app.post("/api/verify", wrap(async (_req, res) => res.json(await checkNow())));
 // Result of the latest check, manual or automatic.
-app.get("/api/verify/latest", (_req, res) => res.json({ report: latestReport() }));
+app.get("/api/verify/latest", (_req, res) => res.json({ report: latestReport(), lastCleanAt: lastCleanCheck() }));
 
 app.get(
   "/api/proof/:seq",
