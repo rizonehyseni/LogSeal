@@ -43,8 +43,8 @@
 
   <section class="panel">
     <label for="rpc">Blockchain RPC endpoint</label>
-    <input type="text" id="rpc" value="http://localhost:8546" spellcheck="false" />
-    <p class="muted" style="margin-top:8px;font-size:13px">Local stack: http://localhost:8546. Etherlink Shadownet: https://node.shadownet.etherlink.com</p>
+    <input type="text" id="rpc" value="http://127.0.0.1:8546" spellcheck="false" />
+    <p class="muted" style="margin-top:8px;font-size:13px">Local Docker stack: http://127.0.0.1:8546 (8545 in older setups). Etherlink Shadownet: https://node.shadownet.etherlink.com</p>
   </section>
 
   <section class="panel">
@@ -188,8 +188,12 @@ async function handle(file) {
       </dl>
       <p class="muted" style="margin-top:12px;font-size:13px">The other lines of the batch appear in the proof only as salted fingerprints.</p>`;
   } catch (err) {
-    out.innerHTML = `<div class="verdict bad">${esc(err.message)}</div>
-      <p class="muted" style="margin-top:10px">If the RPC endpoint is unreachable, check the address above and that the chain is running.</p>`;
+    const url = document.getElementById("rpc").value.trim();
+    const unreachable = err instanceof TypeError; // fetch failed: no answer from that address
+    out.innerHTML = unreachable
+      ? `<div class="verdict bad">Cannot reach the blockchain at ${esc(url)}</div>
+      <p class="muted" style="margin-top:10px">Check that the chain is running (<span class="mono">docker compose ps</span>) and that the port matches: the LogSeal dashboard header shows the chain it uses. The local Docker stack uses http://127.0.0.1:8546, older setups http://127.0.0.1:8545.</p>`
+      : `<div class="verdict bad">${esc(err.message)}</div>`;
   }
 }
 
