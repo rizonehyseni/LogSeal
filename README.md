@@ -91,6 +91,21 @@ Signals appear on the alert card and in the incident timeline, and are posted to
 
 **Audit report** in the dashboard header runs a fresh, read-only check and opens a printable report: every batch with its TAR version, line range, seal time, on-chain checksum, whether the stored record and the chain link match, and the changes found; the periods with no seal; and the alerts shared through BCBCTI. Print it to PDF for an auditor, or download the same data as JSON (`/api/audit-report?format=json`).
 
+### Events from a SIEM: Microsoft Sentinel, Splunk, Elastic
+
+LogSeal adds an integrity layer to the security tools a company already runs; it does not replace its SIEM. Besides reading SSH logins itself, it accepts events from a SIEM or log pipeline on `POST /api/ingest`: one event, a list, or `{"events": [...]}`. A normaliser maps the common field names of Sentinel (`TimeGenerated`, `UserPrincipalName`, `IPAddress`, `ResultType`), Elastic (`@timestamp`, `user.name`, `source.ip`, `event.action`), Splunk and Windows event ids (4624, 4625, 4720), and plain JSON (`event_type`, `username`, `source_ip`) to a LogSeal line. From there the existing engine takes over: detection, batching, sealing through the Registry and verification.
+
+```bash
+INGEST_TOKEN=change-me npm start
+curl -X POST "http://localhost:3000/api/ingest?source=sentinel" \
+  -H "Authorization: Bearer change-me" -H "Content-Type: application/json" \
+  -d '{"event_type":"failed_login","username":"admin","source_ip":"192.168.1.50","timestamp":"2026-12-13T10:30:00Z"}'
+```
+
+The response lists the sequence number of each accepted line and the reason for each rejected event. The line time is when LogSeal received the event, the moment it became protected; the original event time is kept in the line's detail. Without `INGEST_TOKEN`, the endpoint only works while LogSeal listens on this machine alone.
+
+Where to take events from matters. LogSeal protects what it receives: events forwarded from the original sources, in parallel with the SIEM, give stronger evidence than events exported from the SIEM after processing. Connectors that stream from Sentinel (Event Hubs), Splunk (HEC forwarding) or Elastic (Logstash) are the next step; they only need to post to this endpoint.
+
 ### Notifications to Slack, Teams or a SIEM
 
 Set `ALERT_WEBHOOK_URL` and LogSeal POSTs JSON there for every threat alert (`threat.alert`, with the STIX indicator and its BCBCTI TAR id) and for every new integrity finding from a check (`integrity.violation`). Each event has a `text` field, so a Slack or Teams incoming webhook shows it as a message as it is; a SIEM HTTP collector gets the structured fields as well.
@@ -160,6 +175,7 @@ All settings are environment variables with working defaults for the local stack
 | `VERIFY_INTERVAL_SECONDS` | `15` | The server checks the whole stream against the chain this often. `0` turns it off (the Verify button still works) |
 | `WORK_HOURS` | `6-22` | Working hours for the off-hours login signal, server time |
 | `INDICATOR_VALID_DAYS` | `30` | Shared STIX indicators expire after this many days (`valid_until`) |
+| `INGEST_TOKEN` | unset | Token for `POST /api/ingest`; required when LogSeal listens on the network |
 | `ALERT_WEBHOOK_URL` | unset | POST threat alerts and new integrity findings here as JSON |
 | `GAP_GRACE_SECONDS` | `15` | A sealing gap is reported when two anchors are more than 2 x the seal interval plus this apart |
 | `BRUTE_FORCE_THRESHOLD` | `5` | Failed logins from one IP that raise an alert |
@@ -212,6 +228,7 @@ src/
   monitor.ts     automatic re-checks against the chain
   notify.ts      webhook notifications
   audit.ts       audit report (HTML and JSON)
+  normalize.ts   SIEM input layer: maps Sentinel, Splunk and Elastic events to log lines
   cli/verify.ts        command-line verifier
   cli/verify-proof.ts     checks a single-line proof file against the chain
   cli/verify-evidence.ts  checks an incident evidence package against the chain

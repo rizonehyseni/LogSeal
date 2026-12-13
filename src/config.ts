@@ -31,6 +31,9 @@ export const config = {
   gapGraceMs: Number(env.GAP_GRACE_SECONDS ?? 15) * 1000,
   // The server re-checks the stream against the chain this often. 0 turns it off.
   verifyIntervalMs: Number(env.VERIFY_INTERVAL_SECONDS ?? 15) * 1000,
+  // Token for POST /api/ingest (events from a SIEM or log pipeline). Unset: the
+  // endpoint works only while LogSeal listens on this machine alone.
+  ingestToken: env.INGEST_TOKEN || null,
   // Integrity findings and threat alerts are POSTed here as JSON (Slack or
   // Teams incoming webhook, SIEM HTTP collector). Unset: no webhook.
   webhookUrl: env.ALERT_WEBHOOK_URL || null,

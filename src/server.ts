@@ -1,4 +1,5 @@
 import express, { type NextFunction, type Request, type Response } from "express";
+import { timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import QRCode from "qrcode";
 import { resetDetector, verifyAlert } from "./alerts.js";
@@ -11,6 +12,8 @@ import { registry } from "./registry.js";
 import { ensureProfile, lastSealedSeq, sealIfDue, sealingPaused, sealPending, setSealingPaused } from "./sealer.js";
 import { startIngest } from "./ingest.js";
 import { auditHtml, buildAudit } from "./audit.js";
+import { recordEvent } from "./events.js";
+import { normalizeEvent } from "./normalize.js";
 import { checkNow, lastCleanCheck, latestReport, resetMonitor, startMonitor } from "./monitor.js";
 import { forgeRecords, hideTracks, runAttack, startTraffic, stopTraffic, trafficRunning } from "./simulate.js";
 import { resetStream, save, state } from "./state.js";
@@ -74,6 +77,38 @@ app.get("/api/seals", (_req, res) => {
 
 app.get("/api/alerts", (_req, res) => {
   res.json(state.alerts.map((a) => ({ ...a, explorerUrl: a.tarId ? explorerAddressUrl(a.tarId) : null })));
+});
+
+// SIEM input layer: events from Microsoft Sentinel, Splunk, Elastic or any JSON
+// source. One event, a list, or {"events": [...]}. Each is normalised and goes
+// through the same engine as the SSH reader: detection, batching, sealing.
+const loopback = ["127.0.0.1", "::1", "localhost"].includes(config.host);
+function ingestAllowed(req: Request): boolean {
+  if (!config.ingestToken) return loopback;
+  const given = Buffer.from((req.get("authorization") ?? "").replace(/^Bearer\s+/i, ""));
+  const want = Buffer.from(config.ingestToken);
+  return given.length === want.length && timingSafeEqual(given, want);
+}
+app.post("/api/ingest", (req, res) => {
+  if (!ingestAllowed(req)) {
+    return res.status(config.ingestToken ? 401 : 403).json({
+      error: config.ingestToken ? "Missing or wrong token (Authorization: Bearer <INGEST_TOKEN>)." : "Set INGEST_TOKEN to accept events while LogSeal listens on the network.",
+    });
+  }
+  const body = req.body as unknown;
+  const events = Array.isArray(body) ? body : Array.isArray((body as { events?: unknown })?.events) ? (body as { events: unknown[] }).events : [body];
+  if (events.length > 500) return res.status(413).json({ error: "At most 500 events per request." });
+  const source = String(req.query.source ?? req.get("x-logseal-source") ?? "siem");
+  const accepted: { index: number; seq: number }[] = [];
+  const rejected: { index: number; error: string }[] = [];
+  events.forEach((raw, index) => {
+    const n = normalizeEvent(raw, source);
+    if ("error" in n) return void rejected.push({ index, error: n.error });
+    const entry = recordEvent(n.entry);
+    if (entry) accepted.push({ index, seq: entry.seq });
+    else rejected.push({ index, error: "logging is stopped" });
+  });
+  res.status(accepted.length ? 202 : 400).json({ accepted, rejected });
 });
 
 // Risk signals with no alert for their IP (signals of an alert are on the alert).
