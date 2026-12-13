@@ -1,17 +1,189 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-lockup-dark.svg" />
-  <img src="docs/logo-lockup.svg" alt="LogSeal" width="320" />
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-lockup-dark.svg" />
+    <img src="docs/logo-lockup.svg" alt="LogSeal" width="340" />
+  </picture>
+</p>
 
-# LogSeal
+<p align="center">
+  <b>Security logs that nobody can quietly edit, and threat alerts that partners can check without seeing your logs.</b>
+</p>
 
-Security logs that nobody can quietly edit, and threat alerts that partners can check without seeing your logs.
+<p align="center">
+  <img alt="Compellio Registry API" src="https://img.shields.io/badge/Compellio-Registry%20API-1f6feb?style=flat-square" />
+  <img alt="STIX 2.1 over TAXII 2.1" src="https://img.shields.io/badge/STIX%202.1-TAXII%202.1-444?style=flat-square" />
+  <img alt="Node.js 20 or newer" src="https://img.shields.io/badge/Node.js-20%2B-444?style=flat-square" />
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-444?style=flat-square" />
+  <img alt="License MIT" src="https://img.shields.io/badge/license-MIT-444?style=flat-square" />
+</p>
+
+<p align="center">
+  <a href="#run-it">Run it</a> &nbsp;&middot;&nbsp;
+  <a href="#demo-in-six-steps">Demo</a> &nbsp;&middot;&nbsp;
+  <a href="#a-tour-of-the-dashboard">Screenshots</a> &nbsp;&middot;&nbsp;
+  <a href="#how-it-uses-the-compellio-registry-api">Registry API</a> &nbsp;&middot;&nbsp;
+  <a href="#limits-of-this-proof-of-concept">Limits</a>
+</p>
+
+![LogSeal dashboard](docs/screenshots/overview.png)
 
 LogSeal seals every batch of security log lines as a version of a Tokenised Asset Record (TAR) through the Compellio Registry API. A verifier reads the checksums straight from each TAR's smart contract and names every line that was changed, deleted or inserted after sealing. When LogSeal detects a brute-force attack, it publishes a STIX 2.1 indicator through BCBCTI, and the indicator points to the sealed log lines that prove it.
 
-BlockJump Open Innovation Challenges 2026, Challenge 3: Cybersecurity. Team Snack Overflow.
+Built for the BlockJump Open Innovation Challenges 2026, Challenge 3: Cybersecurity, by team Snack Overflow (Rizonë Hyseni, Siona Mustafa). It uses the [Compellio Registry API](https://github.com/compellio/DCAP.Web) and [BCBCTI](https://github.com/compellio/bcbcti).
+
+## Contents
+
+- [What it does](#what-it-does)
+- [A tour of the dashboard](#a-tour-of-the-dashboard)
+- [How it works](#how-it-works)
+- [Run it](#run-it)
+- [Demo in six steps](#demo-in-six-steps)
+- [Tests](#tests)
+- [Features in detail](#features-in-detail)
+- [How it uses the Compellio Registry API](#how-it-uses-the-compellio-registry-api)
+- [Configuration](#configuration)
+- [Limits of this proof of concept](#limits-of-this-proof-of-concept)
+- [Project layout](#project-layout)
+
+## What it does
+
+| | |
+|---|---|
+| **Seals logs on a blockchain** | Every 8 lines, or every 30 seconds, a batch of salted line fingerprints becomes a new TAR version. The chain holds the checksum, never the log. |
+| **Pinpoints tampering** | The verifier reads each checksum from the TAR contract and names the exact line that was changed, deleted, inserted or reordered. It runs on its own every 15 seconds. |
+| **Finds silence** | An empty heartbeat is sealed when nothing happens, so a stopped logger shows up as a missing period on the chain. |
+| **Detects attacks** | A brute-force rule plus correlation signals (brute force succeeded, privileged action after it, off-hours login). |
+| **Shares proof, not logs** | Alerts go out as STIX 2.1 indicators through BCBCTI. A partner checks them against the chain and sees only the evidence lines. |
+| **Works with an auditor** | One-line proof files, incident evidence packages and an audit report, all checkable with the chain alone. |
+| **Connects to existing tools** | Events from Microsoft Sentinel, Splunk, Elastic, Windows and SSH logs, through one ingest endpoint and a setup wizard. |
+
+## A tour of the dashboard
+
+Screenshots from a local run: simulated traffic, one brute-force attack, then the attacker edits the log file.
+
+### Overview
+
+Integrity status, activity, top sources, threat alerts and the sealed batches on one screen. Click any log line for its proof.
+
+![Overview](docs/screenshots/overview.png)
+
+### Integrity
+
+Every batch checked against the checksum on the chain. The gauge has one segment per sealed batch.
+
+![Integrity page](docs/screenshots/integrity.png)
+
+### Security log
+
+The full log with quick filters: failed logins, changed lines, events from a SIEM, lines not sealed yet.
+
+![Security log](docs/screenshots/security-log.png)
+
+### Threat alerts
+
+Each alert with its evidence lines, its TAR on the chain, its risk signals and the STIX indicator shared through BCBCTI.
+
+![Threat alerts](docs/screenshots/alerts.png)
+
+### Sealed batches
+
+Lines per batch, and every batch as a version of the stream's TAR, linked to the one before it.
+
+![Sealed batches](docs/screenshots/batches.png)
+
+### When someone edits the log
+
+The attacker rewrites two lines and deletes one. Within 15 seconds the automatic check reports it, the batch turns red and the log names the lines.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/tampered-integrity.png" alt="Integrity page after tampering" /></td>
+    <td width="50%"><img src="docs/screenshots/tampered-log.png" alt="Changed lines in the security log" /></td>
+  </tr>
+  <tr>
+    <td>The gauge and the batch table show the tampered batch.</td>
+    <td>The <i>Changed lines</i> filter shows exactly which lines.</td>
+  </tr>
+</table>
+
+![Integrity findings](docs/screenshots/findings.png)
+
+<details>
+<summary><b>More screens: incident timeline, line proof, proof check page, log sources, audit report</b></summary>
+
+<br>
+
+**Incident timeline.** The attacker's events in order, each with its seal status.
+
+![Incident timeline](docs/screenshots/incident.png)
+
+**Proof for one line.** The line, its sealed fingerprint and the on-chain checksum of its batch, without disclosing any other line.
+
+![Line proof](docs/screenshots/proof.png)
+
+**Proof check page.** A single HTML file that checks a proof or evidence package against the chain, without LogSeal or the Registry.
+
+![Proof check page](docs/screenshots/verify-page.png)
+
+**Log sources.** Every source that sends events, with its status, and a wizard to add Sentinel, Splunk, Elastic, JSON, SSH or journald.
+
+![Log sources](docs/screenshots/log-sources.png)
+
+**Audit report.** A printable report of every batch, gap and shared alert.
+
+![Audit report](docs/screenshots/audit-report.png)
+
+**Overview after tampering.**
+
+![Overview after tampering](docs/screenshots/tampered-overview.png)
+
+</details>
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph Sources
+    A[SSH log / journald]
+    B[SIEM: Sentinel, Splunk, Elastic]
+    C[Windows forwarder]
+  end
+  A & B & C --> L[LogSeal<br/>append-only log]
+  L -->|batch of fingerprints<br/>POST / PUT TAR| R[Compellio<br/>Registry API]
+  R -->|checksum| K[(TAR smart contract<br/>on chain)]
+  L -->|brute force detected<br/>STIX 2.1 indicator| X[BCBCTI<br/>TAXII 2.1]
+  X --> R
+  V[Verifier] -->|getChecksum| K
+  V -->|stored payload| R
+  V -->|log lines| L
+  P[Partner / auditor] -->|proof file| K
+```
+
+How the verifier decides that a line is intact:
+
+```mermaid
+sequenceDiagram
+  participant V as Verifier
+  participant C as TAR contract
+  participant R as Registry API
+  participant L as Log file
+  V->>C: totalVersions()
+  loop every version
+    V->>C: getChecksum(version)
+    V->>R: GET canonicalized payload
+    V->>V: SHA-256(payload) equals checksum?
+    V->>L: read the batch's lines
+    V->>V: SHA-256(JCS(line)) equals sealed fingerprint?
+  end
+  V-->>V: report changed, deleted, inserted lines and gaps
+```
+
+<details>
+<summary><b>Architecture diagram</b></summary>
 
 ![LogSeal architecture](docs/architecture.png)
+
+</details>
 
 ## Run it
 
@@ -77,7 +249,12 @@ Stop LogSeal (`npm start`) before running the tests: DCAP.Web accepts one regist
 
 The tests seal real batches through the Registry API, tamper with the log in each way the verifier knows (modified, deleted, inserted, reordered and damaged lines, a forged copy of a record, an edited proof file) and check that each one is reported. They are skipped when the Registry is not reachable.
 
-### Detection: one fixed rule plus correlation signals
+## Features in detail
+
+Click a feature to read how it works.
+
+<details>
+<summary><b>Detection: one fixed rule plus correlation signals</b></summary>
 
 The brute-force rule (5 failed logins from one IP within 60 seconds) raises the alert. On top of it, three deterministic correlation rules add risk signals, each tied to the sealed line it rests on, and recorded when the line arrives, so a later edit of the log cannot remove them:
 
@@ -87,11 +264,17 @@ The brute-force rule (5 failed logins from one IP within 60 seconds) raises the 
 
 Signals appear on the alert card and in the incident timeline, and are posted to the webhook as `threat.signal`.
 
-### Audit report
+</details>
+
+<details>
+<summary><b>Audit report</b></summary>
 
 **Audit report** in the dashboard header runs a fresh, read-only check and opens a printable report: every batch with its TAR version, line range, seal time, on-chain checksum, whether the stored record and the chain link match, and the changes found; the periods with no seal; and the alerts shared through BCBCTI. Print it to PDF for an auditor, or download the same data as JSON (`/api/audit-report?format=json`).
 
-### Events from a SIEM: Microsoft Sentinel, Splunk, Elastic
+</details>
+
+<details>
+<summary><b>Events from a SIEM: Microsoft Sentinel, Splunk, Elastic</b></summary>
 
 LogSeal adds an integrity layer to the security tools a company already runs; it does not replace its SIEM. Besides reading SSH logins itself, it accepts events from a SIEM or log pipeline on `POST /api/ingest`: one event, a list, or `{"events": [...]}`. A normaliser maps the common field names of Sentinel (`TimeGenerated`, `UserPrincipalName`, `IPAddress`, `ResultType`), Elastic (`@timestamp`, `user.name`, `source.ip`, `event.action`), Splunk and Windows event ids (4624, 4625, 4720), and plain JSON (`event_type`, `username`, `source_ip`) to a LogSeal line. From there the existing engine takes over: detection, batching, sealing through the Registry and verification.
 
@@ -106,7 +289,10 @@ In PowerShell, set the token before starting LogSeal with `$env:INGEST_TOKEN = '
 
 The response lists the sequence number of each accepted line, the reason for each rejected event, and any duplicates.
 
-### Intake and recovery
+</details>
+
+<details>
+<summary><b>Intake and recovery</b></summary>
 
 LogSeal flushes each accepted event to its local append-only log before acknowledging it. Source-scoped event IDs are stored as hashes on the log entries, so retries can be recognised after a restart; without an event ID, deduplication needs an original timestamp. At startup, LogSeal rebuilds its recent delivery keys and recovers the next sequence number from readable log entries. Invalid state JSON stops startup with an error instead of silently starting a new stream.
 
@@ -118,7 +304,7 @@ SIEM pipelines resend events, and send old ones late. A resent event is recognis
 
 Where to take events from matters. LogSeal protects what it receives: events forwarded from the original sources, in parallel with the SIEM, give stronger evidence than events exported from the SIEM after processing. Connectors that stream from Sentinel (Event Hubs), Splunk (HEC forwarding) or Elastic (Logstash) are the next step; they only need to post to this endpoint.
 
-#### Windows Security log forwarder
+**Windows Security log forwarder**
 
 On Windows, run the included forwarder from an elevated PowerShell window. It follows new Security log events 4624 and 4625, keeps a disk-backed queue and cursor under `%ProgramData%\LogSeal\forwarder`, and retries delivery when LogSeal is temporarily unreachable. The first run also queues login events from the last 10 minutes; older events are treated as late and do not contribute to live brute-force detection. If a Windows event has no remote IP, the forwarder records the computer's local IP and marks it as **host IP** in the log. Host-IP fallbacks are not used for attacker alerts or the Top sources chart.
 
@@ -128,7 +314,7 @@ powershell.exe -ExecutionPolicy Bypass -File .\tools\windows-security-forwarder.
 
 Use port 3000 if that is where LogSeal is listening. If `INGEST_TOKEN` is set, the forwarder reads it from the environment or accepts `-Token`. Rejected payloads are kept in `rejected.jsonl` beside the queue for review. For a real brute-force alert, LogSeal needs five fresh failed logins (4625) from the same reported IP within 60 seconds; successful logins (4624), missing IPs, and older replayed events do not meet that rule. Verify the source and its rejected count in **Log sources**.
 
-#### Sending events from an application
+**Sending events from an application**
 
 Any server-side application that can make an HTTP request can send security events. Call the endpoint when the app records a security-relevant action, such as an authentication result, account change or privileged operation. Use a stable, unique event ID so retries are deduplicated, and send the actual client IP; never send passwords, tokens, or full request bodies.
 
@@ -151,11 +337,17 @@ In an Express app, `clientIp` can come from `req.ip` when the app is directly ex
 
 For an app on another machine, configure `INGEST_TOKEN`, bind LogSeal to a reachable interface, and protect the connection with HTTPS. The app should enqueue the event durably and retry if LogSeal is unavailable; do not silently drop logging errors or block a user login request indefinitely. Check `/api/sources` for accepted-source health and sealing backlog.
 
-### Log sources
+</details>
+
+<details>
+<summary><b>Log sources</b></summary>
 
 **Log sources** in the header lists every source that sends events: the SSH reader (`LOG_SOURCE`), the demo traffic, and every name that posts to `/api/ingest?source=...`, with its status and last event. Pushed sources (SIEM feeds) are *Connected* when they sent something in the last 2 minutes, *Delayed* up to 10 minutes, then *Disconnected*. The SSH reader follows a file, so it shows *Listening* while LogSeal runs, however quiet the server is. **Add log source** opens a short wizard: pick Sentinel, Splunk, Elastic, any JSON source, an SSH log file or the systemd journal; it shows the endpoint and an example event in that platform's field names (or the restart command for SSH), adds the source, and sends a real test event to check the connection end to end. A sidebar or other page can open the panel with `window.openSources()`.
 
-### Notifications to Slack, Teams or a SIEM
+</details>
+
+<details>
+<summary><b>Notifications to Slack, Teams or a SIEM</b></summary>
 
 Set `ALERT_WEBHOOK_URL` and LogSeal POSTs JSON there for every threat alert (`threat.alert`, with the STIX indicator and its BCBCTI TAR id) and for every new integrity finding from a check (`integrity.violation`). Each event has a `text` field, so a Slack or Teams incoming webhook shows it as a message as it is; a SIEM HTTP collector gets the structured fields as well.
 
@@ -163,7 +355,10 @@ Set `ALERT_WEBHOOK_URL` and LogSeal POSTs JSON there for every threat alert (`th
 ALERT_WEBHOOK_URL=https://hooks.slack.com/services/... npm start
 ```
 
-### Real SSH logins
+</details>
+
+<details>
+<summary><b>Real SSH logins</b></summary>
 
 LogSeal can read real SSH login attempts alongside the simulator. Set `LOG_SOURCE` to the file sshd writes to, or to `journald` on systems that log SSH only to the systemd journal:
 
@@ -175,6 +370,8 @@ LOG_SOURCE=/var/log/auth.log npm start
 ```
 
 Then try `ssh admin@localhost` and type a wrong password five times. LogSeal reads each `Failed password` and `Accepted` line from sshd, seals it like any other log line, and raises a brute-force alert for the source IP through BCBCTI. It reads only new lines, and follows the file when it is rotated.
+
+</details>
 
 ## How it uses the Compellio Registry API
 
@@ -209,6 +406,9 @@ A partner verifies an alert in two parts:
 
 All settings are environment variables with working defaults for the local stack.
 
+<details>
+<summary><b>All environment variables</b></summary>
+
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `3000` | Dashboard and API port |
@@ -234,7 +434,10 @@ All settings are environment variables with working defaults for the local stack
 | `REGISTRY_DATA_DIR` | `data/registry` | Registry data folder, used only by the "Rewrite stored records" demo |
 
 
-### Running on the Etherlink Shadownet testnet
+</details>
+
+<details>
+<summary><b>Running on the Etherlink Shadownet testnet</b></summary>
 
 Create a new wallet for this only, fund it from the faucet at shadownet.faucet.etherlink.com, and set these for `registry-api` in `docker-compose.yml`:
 
@@ -245,6 +448,8 @@ DCAP__BlockchainId: 127823
 ```
 
 Then start LogSeal with `CHAIN_RPC=https://node.shadownet.etherlink.com EXPLORER_URL=https://shadownet.explorer.etherlink.com npm start`.
+
+</details>
 
 ## Limits of this proof of concept
 
@@ -259,6 +464,9 @@ Then start LogSeal with `CHAIN_RPC=https://node.shadownet.etherlink.com EXPLORER
 - Rewriting the Registry's stored records needs file access to the Registry's data folder, which the local stack provides.
 
 ## Project layout
+
+<details>
+<summary><b>Source files</b></summary>
 
 ```
 src/
@@ -286,6 +494,8 @@ test/            integration tests against the Registry API and chain
 public/          dashboard (plain HTML, CSS and JavaScript)
 docker-compose.yml
 ```
+
+</details>
 
 ## License
 
