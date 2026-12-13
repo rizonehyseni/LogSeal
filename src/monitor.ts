@@ -15,8 +15,10 @@ let latest: VerifyReport | null = null;
 let running: Promise<VerifyReport> | null = null;
 let generation = 0; // bumped on reset, so a check started before it is dropped
 let known = new Set<string>();
+let lastClean: string | null = null; // last check that found nothing wrong
 
 export const latestReport = () => latest;
+export const lastCleanCheck = () => lastClean;
 
 /** Everything wrong in a report, one entry per issue. */
 export function issuesOf(r: VerifyReport): Issue[] {
@@ -42,6 +44,7 @@ async function run(): Promise<VerifyReport> {
   if (gen !== generation) return report; // stream was reset meanwhile
   latest = report;
   const issues = issuesOf(report);
+  if (!issues.length && report.batches.length) lastClean = report.checkedAt;
   const fresh = issues.filter((i) => !known.has(i.key));
   known = new Set(issues.map((i) => i.key));
   if (fresh.length) {
@@ -67,6 +70,7 @@ export async function checkNow(): Promise<VerifyReport> {
 export function resetMonitor(): void {
   generation++;
   latest = null;
+  lastClean = null;
   known = new Set();
 }
 

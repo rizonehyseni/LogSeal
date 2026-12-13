@@ -33,6 +33,7 @@ let selectedSeq = null;
 let filterQuery = ""; // log filter, e.g. "ip=10.* user=arta*"
 let currentLogEntries = [];
 let seenFindings = null;
+let lastCleanAt = null; // last check that found nothing wrong, from the server
 let flash = { seq: null, until: 0 }; // line highlighted after a jump from a finding // finding keys already shown, to announce new ones once
 const partnerChecks = {}; // alert id -> verification result
 let sealCount = 0; // for the "Verifying N batches…" label
@@ -269,6 +270,11 @@ function findingsFrom(r) {
 function renderVerdict() {
   const findings = report ? findingsFrom(report) : [];
   const checked = report ? report.batches.reduce((n, b) => n + b.lines.filter((l) => l.status !== "inserted").length, 0) : null;
+  const lineBatches = report ? report.batches.filter((b) => !b.heartbeat) : [];
+  const verified = lineBatches.filter((b) => b.status === "intact").length;
+  const tampered = lineBatches.length - verified;
+  const gaps = report?.gaps.length ?? 0;
+  if (report && !findings.length && lineBatches.length) lastCleanAt = report.checkedAt;
   const chip = !report
     ? `<span class="chip">Not checked yet</span>`
     : findings.length
@@ -276,18 +282,21 @@ function renderVerdict() {
       : report.batches.length
         ? `<span class="chip ok">Verified</span>`
         : `<span class="chip">Nothing sealed yet</span>`;
-  const stat = (value, label) => `<div class="stat"><span class="v">${report ? value : "–"}</span><span class="l">${label}</span></div>`;
+  const stat = (value, label, tone = "", title = "") =>
+    `<div class="stat ${report && value ? tone : ""}"${title ? ` title="${title}"` : ""}><span class="v">${report ? value : "–"}</span><span class="l">${label}</span></div>`;
   const every = status?.verifyIntervalSeconds ? `, rechecked every ${status.verifyIntervalSeconds} s` : "";
   $("verdict").innerHTML = `
     <div class="strip-row">
       <h2>Integrity</h2>${chip}
       <div class="stats">
-        ${stat(checked, "lines checked")}
-        ${stat(report?.batches.filter((b) => !b.heartbeat).length, "batches")}
+        ${stat(lineBatches.length, "batches sealed", "", report ? `${checked} lines in ${lineBatches.length} batches` : "")}
+        ${stat(verified, "verified")}
+        ${stat(tampered, "tampered", "bad", "Batches whose lines or stored record no longer match the chain")}
+        ${stat(gaps, plural(gaps, "missing period").replace(/^\d+ /, ""), "warn", "Periods with no seal: logging or sealing was stopped")}
         ${stat(report?.unsealedLines, "awaiting seal")}
       </div>
-      <span class="muted small checked" ${report ? `title="Checked at ${time(report.checkedAt)}"` : ""}>${
-        report ? `Checked ${ago(report.checkedAt)} against ${plural(report.onChainVersions, "on-chain version")}${every}` : every ? `Checked automatically every ${status.verifyIntervalSeconds} s` : ""
+      <span class="muted small checked" ${report ? `title="Last check ${time(report.checkedAt)} against ${plural(report.onChainVersions, "on-chain version")}${every}"` : ""}>${
+        lastCleanAt ? `Last clean check ${time(lastCleanAt)} (${ago(lastCleanAt)})` : report ? "No clean check yet" : every ? `Checked automatically every ${status.verifyIntervalSeconds} s` : ""
       }</span>
       ${findings.length ? `<button class="small outline-bad" id="open-findings">View findings</button>` : ""}
     </div>`;
@@ -585,6 +594,7 @@ async function refresh() {
       api("/verify/latest").catch(() => ({ report: null }))]);
     currentLogEntries = logs;
     if (latest.report && (!report || latest.report.checkedAt > report.checkedAt)) setReport(latest.report, true);
+    lastCleanAt = latest.lastCleanAt ?? lastCleanAt;
     alertIps = new Set(alerts.map((a) => a.ip));
     const versions = seals.map((x) => x.version);
     if (knownVersions) for (const v of versions) if (!knownVersions.has(v)) freshUntil.set(v, Date.now() + FRESH_MS);
@@ -746,6 +756,7 @@ $("reset").onclick = (e) =>
     await api("/reset", { method: "POST" });
     report = null;
     seenFindings = null;
+    lastCleanAt = null;
     filterQuery = "";
     $("log-filter").value = "";
     closeProof();

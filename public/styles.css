@@ -398,3 +398,13 @@ td, th { border-bottom-color: #131313; }
 }
 /* Room under the page so the fixed control bar never covers the last rows */
 body.with-control-bar { padding-bottom: 64px; }
+
+/* Integrity strip: tampered and missing periods stand out only when above zero */
+.stat.bad .v { color: #ff7b72; }
+.stat.warn .v { color: #e3b341; }
+@media (max-width: 1500px) {
+  .strip-row { gap: 8px 10px; }
+  .strip-row .stats { margin-left: 6px; gap: 6px 16px; }
+  .strip-row .stat .v { font-size: 18px; }
+  .strip-row .stat .l { font-size: 12px; }
+}
