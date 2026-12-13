@@ -76,6 +76,9 @@ app.get("/api/alerts", (_req, res) => {
   res.json(state.alerts.map((a) => ({ ...a, explorerUrl: a.tarId ? explorerAddressUrl(a.tarId) : null })));
 });
 
+// Risk signals with no alert for their IP (signals of an alert are on the alert).
+app.get("/api/signals", (_req, res) => res.json(state.signals ?? []));
+
 app.post("/api/verify", wrap(async (_req, res) => res.json(await checkNow())));
 // Result of the latest check, manual or automatic.
 // Audit report from a fresh, read-only check: HTML to print, or ?format=json.

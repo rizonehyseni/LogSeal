@@ -37,6 +37,9 @@ export const config = {
   // Shared indicators expire after this many days (STIX valid_until), so
   // partners stop acting on an old IP.
   indicatorValidDays: Number(env.INDICATOR_VALID_DAYS ?? 30),
+  // Working hours for the off-hours login signal, local time of the server,
+  // e.g. "6-22". A successful login outside them is a risk signal.
+  workHours: (env.WORK_HOURS ?? "6-22").split("-").map(Number) as [number, number],
   // Brute-force rule: this many failed logins from one IP within the window.
   bruteForceThreshold: Number(env.BRUTE_FORCE_THRESHOLD ?? 5),
   bruteForceWindowMs: Number(env.BRUTE_FORCE_WINDOW_SECONDS ?? 60) * 1000,

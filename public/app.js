@@ -34,6 +34,7 @@ let filterQuery = ""; // log filter, e.g. "ip=10.* user=arta*"
 let currentLogEntries = [];
 let seenFindings = null;
 let lastAlerts = [];
+let lastSignals = []; // risk signals with no alert for their IP
 let incidentId = null; // alert open in the incident panel
 let lastCleanAt = null; // last check that found nothing wrong, from the server
 let flash = { seq: null, until: 0 }; // line highlighted after a jump from a finding // finding keys already shown, to announce new ones once
@@ -347,6 +348,7 @@ function incidentEvents(a) {
     events.push({ kind: "line", t: before ? Date.parse(before.ts) : Date.parse(a.createdAt), seq, line: null, check: st });
   }
   events.push({ kind: "alert", t: Date.parse(a.createdAt), seq: Infinity });
+  for (const s of a.signals ?? []) events.push({ kind: "signal", t: Date.parse(s.at), seq: s.seq + 0.5, signal: s });
   if (lastCleanAt && Date.parse(lastCleanAt) >= events[0]?.t) events.push({ kind: "clean", t: Date.parse(lastCleanAt), seq: Infinity });
   if (report && (rows.some((l) => changed(l.seq)) || events.some((e) => e.check?.status === "deleted"))) {
     events.push({ kind: "tamper", t: Date.parse(report.checkedAt), seq: Infinity });
@@ -380,6 +382,7 @@ function incidentSummary(a, events) {
   return {
     sentence,
     facts: [
+      ["Severity", a.severity === "critical" ? '<span class="bad-text">Critical: the brute force succeeded</span>' : "High"],
       ["Source IP", `<span class="mono">${esc(a.ip)}</span>`],
       ["Target account", esc(users.join(", ") || "unknown")],
       ["Failed logins", String(fails.length)],
@@ -400,6 +403,11 @@ function renderIncident() {
     if (e.kind === "alert") {
       return `<li class="ev ev-alert"><span class="t">${time(new Date(e.t).toISOString())}</span><span class="dot"></span>
         <div><strong>Alert raised</strong> <span class="sev high">High</span><br><span class="muted small">STIX indicator ${a.tarId ? `registered in BCBCTI as <span class="mono">${esc(short(a.tarId.split(":").pop(), 8))}</span>` : esc(a.status)}, backed by ${plural(a.evidence.length, "sealed line")}</span></div></li>`;
+    }
+    if (e.kind === "signal") {
+      const label = { "login-after-brute-force": "Brute force succeeded", "privileged-after-login": "Privileged action after that login", "off-hours-login": "Login outside working hours" }[e.signal.kind];
+      return `<li class="ev ev-signal"><span class="t">${time(e.signal.at)}</span><span class="dot"></span>
+        <div><strong>${esc(label)}</strong> <span class="tag warn">risk signal</span><br><span class="muted small">${esc(e.signal.text)}</span></div></li>`;
     }
     if (e.kind === "clean") {
       return `<li class="ev ev-ok"><span class="t">${time(new Date(e.t).toISOString())}</span><span class="dot"></span>
@@ -458,6 +466,10 @@ function closeFindings() {
 }
 
 function renderAlerts(alerts) {
+  const loose = lastSignals.slice(-2).reverse().map((sg) => `<div class="alert signal-card">
+      <div class="alert-head"><span class="sev low">Low</span><span class="muted small">${time(sg.at)}, risk signal</span></div>
+      <div>${esc(sg.text)}</div></div>`).join("");
+  if (!alerts.length && loose) return ($("alerts").innerHTML = loose);
   if (!alerts.length) return ($("alerts").innerHTML = `<div class="empty-state"><img src="favicon.svg" alt="" width="56" /><span>No alerts.</span></div>`);
   $("alerts").innerHTML = alerts
     .slice()
@@ -467,13 +479,14 @@ function renderAlerts(alerts) {
       const stateText = { pending: "Registering via BCBCTI…", registered: "Registered", failed: "Failed", disabled: "BCBCTI off" }[a.status];
       const kind = String(a.indicator.name).replace(/ source .*$/, "");
       return `<div class="alert">
-        <div class="alert-head"><span class="sev high">High</span><span class="muted small">${time(a.createdAt)}, ${stateText.toLowerCase()}</span></div>
+        <div class="alert-head"><span class="sev ${a.severity === "critical" ? "critical" : "high"}">${a.severity === "critical" ? "Critical" : "High"}</span><span class="muted small">${time(a.createdAt)}, ${stateText.toLowerCase()}</span></div>
         <h3>${esc(kind)}</h3>
         <button class="alert-ip mono" data-ip="${esc(a.ip)}" title="Show only this IP in the security log">${esc(a.ip)}</button>
         <dl class="kv">
           <dt>Evidence</dt><dd>${plural(a.evidence.length, "sealed line")} (${a.evidence.map((e) => e.seq).join(", ")})</dd>
           ${a.tarId ? `<dt>Alert TAR</dt><dd><a href="${safeHttpUrl(a.explorerUrl)}" target="_blank" rel="noopener">${esc(short(a.tarId.split(":").pop(), 10))}</a></dd>` : ""}
         </dl>
+        ${a.signals?.length ? `<div class="signals"><div class="signals-h">Risk signals</div><ul>${a.signals.map((s) => `<li>${esc(s.text)}</li>`).join("")}</ul></div>` : ""}
         <details class="stix"><summary>STIX 2.1 indicator</summary>
           <dl class="kv stix-kv">
             ${a.indicator.confidence !== undefined ? `<dt>Confidence</dt><dd>${esc(a.indicator.confidence)} / 100</dd>` : ""}
@@ -488,7 +501,7 @@ function renderAlerts(alerts) {
         ${check ? renderPartnerCheck(check) : ""}
       </div>`;
     })
-    .join("");
+    .join("") + loose;
 }
 
 function renderPartnerCheck(c) {
@@ -730,6 +743,7 @@ async function refresh() {
     const [logs, seals, alerts, latest] = await Promise.all([api("/logs"), api("/seals"), api("/alerts"),
       // Optional: a failed check result must not stop the log from updating.
       api("/verify/latest").catch(() => ({ report: null }))]);
+    lastSignals = await api("/signals").catch(() => []);
     currentLogEntries = logs;
     if (latest.report && (!report || latest.report.checkedAt > report.checkedAt)) setReport(latest.report, true);
     lastCleanAt = latest.lastCleanAt ?? lastCleanAt;

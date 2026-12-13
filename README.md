@@ -77,6 +77,16 @@ Stop LogSeal (`npm start`) before running the tests: DCAP.Web accepts one regist
 
 The tests seal real batches through the Registry API, tamper with the log in each way the verifier knows (modified, deleted, inserted, reordered and damaged lines, a forged copy of a record, an edited proof file) and check that each one is reported. They are skipped when the Registry is not reachable.
 
+### Detection: one fixed rule plus correlation signals
+
+The brute-force rule (5 failed logins from one IP within 60 seconds) raises the alert. On top of it, three deterministic correlation rules add risk signals, each tied to the sealed line it rests on, and recorded when the line arrives, so a later edit of the log cannot remove them:
+
+- **Brute force succeeded:** a successful login from the attacking IP. The alert becomes **Critical**.
+- **Privileged action after that login:** a data export or a new account within 5 minutes of it.
+- **Login outside working hours** (`WORK_HOURS`, default `6-22`, server time). Without an attack behind it, this is a low-priority signal, at most one per user per day.
+
+Signals appear on the alert card and in the incident timeline, and are posted to the webhook as `threat.signal`.
+
 ### Audit report
 
 **Audit report** in the dashboard header runs a fresh, read-only check and opens a printable report: every batch with its TAR version, line range, seal time, on-chain checksum, whether the stored record and the chain link match, and the changes found; the periods with no seal; and the alerts shared through BCBCTI. Print it to PDF for an auditor, or download the same data as JSON (`/api/audit-report?format=json`).
@@ -148,6 +158,7 @@ All settings are environment variables with working defaults for the local stack
 | `BATCH_SIZE` | `8` | Log lines per sealed batch |
 | `SEAL_INTERVAL_SECONDS` | `30` | Also seal a partial batch once its oldest line is this old, and seal an empty heartbeat when nothing was logged for this long. `0` turns both off |
 | `VERIFY_INTERVAL_SECONDS` | `15` | The server checks the whole stream against the chain this often. `0` turns it off (the Verify button still works) |
+| `WORK_HOURS` | `6-22` | Working hours for the off-hours login signal, server time |
 | `INDICATOR_VALID_DAYS` | `30` | Shared STIX indicators expire after this many days (`valid_until`) |
 | `ALERT_WEBHOOK_URL` | unset | POST threat alerts and new integrity findings here as JSON |
 | `GAP_GRACE_SECONDS` | `15` | A sealing gap is reported when two anchors are more than 2 x the seal interval plus this apart |

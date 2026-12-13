@@ -5,7 +5,7 @@ import { config } from "./config.js";
 import { leafOf, readAll, type LogEntry } from "./logstore.js";
 import { exclusive } from "./registry.js";
 import { sealPending } from "./sealer.js";
-import { save, state, type AlertRecord, type EvidenceLine } from "./state.js";
+import { save, state, type AlertRecord, type EvidenceLine, type RiskSignal } from "./state.js";
 import { notify } from "./notify.js";
 import { checkLineProof, proofFor } from "./verifier.js";
 
@@ -17,8 +17,60 @@ export function resetDetector(): void {
   alerted.clear();
 }
 
+// ---------- correlation rules (an extra layer on top of the brute-force rule) ----------
+// Deterministic and explainable: each signal names the sealed line it rests on.
+const PRIVILEGED = new Set(["admin.export", "admin.user.create"]);
+const FOLLOW_UP_MS = 5 * 60_000;
+
+function offHours(ts: string): boolean {
+  const [from, to] = config.workHours;
+  const h = new Date(ts).getHours();
+  return from <= to ? h < from || h >= to : h < from && h >= to;
+}
+
+function addSignal(alert: AlertRecord | undefined, signal: RiskSignal): boolean {
+  // Off-hours logins with no attack behind them: one signal per user per day.
+  const day = (iso: string) => iso.slice(0, 10);
+  if (!alert && signal.kind === "off-hours-login" && (state.signals ?? []).some((s) => s.kind === signal.kind && s.user === signal.user && day(s.at) === day(signal.at))) return false;
+  if (alert && state.signals) state.signals = state.signals.filter((s) => !(s.kind === signal.kind && s.seq === signal.seq));
+  const list = alert ? (alert.signals ??= []) : (state.signals ??= []);
+  if (list.some((s) => s.kind === signal.kind && s.seq === signal.seq)) return false;
+  list.push(signal);
+  if (alert && signal.kind === "login-after-brute-force") alert.severity = "critical";
+  return true;
+}
+
+/** Applies the correlation rules to one line, in the context of an alert for its IP. */
+function correlate(entry: LogEntry, alert: AlertRecord | undefined): RiskSignal[] {
+  const found: RiskSignal[] = [];
+  const add = (kind: RiskSignal["kind"], text: string) => {
+    const s = { kind, seq: entry.seq, at: entry.ts, ip: entry.ip, user: entry.user, text };
+    if (addSignal(alert, s)) found.push(s);
+  };
+  const success = entry.event === "auth.login" && entry.outcome !== "failure";
+  if (success && alert) add("login-after-brute-force", `Successful login as ${entry.user} after the brute-force attack (line ${entry.seq})`);
+  if (alert && PRIVILEGED.has(entry.event)) {
+    const login = alert.signals?.find((s) => s.kind === "login-after-brute-force");
+    if (login && Date.parse(entry.ts) - Date.parse(login.at) <= FOLLOW_UP_MS) {
+      add("privileged-after-login", `${entry.event === "admin.export" ? "Data export" : "New account"} ${Math.round((Date.parse(entry.ts) - Date.parse(login.at)) / 1000)} s after that login: ${entry.detail} (line ${entry.seq})`);
+    }
+  }
+  if (success && offHours(entry.ts)) add("off-hours-login", `Login as ${entry.user} at ${new Date(entry.ts).toTimeString().slice(0, 5)}, outside working hours (line ${entry.seq})`);
+  return found;
+}
+
+function report(alert: AlertRecord | undefined, signals: RiskSignal[]): void {
+  if (!signals.length) return;
+  save();
+  for (const s of signals) {
+    void notify({ type: "threat.signal", text: `LogSeal: ${s.text}${alert?.severity === "critical" ? " [critical]" : ""}`, signal: s, alertId: alert?.id ?? null });
+  }
+}
+
 /** Brute-force rule: N failed logins from one IP within the window. */
 export function observe(entry: LogEntry): void {
+  const alert = [...state.alerts].reverse().find((a) => a.ip === entry.ip);
+  report(alert, correlate(entry, alert));
   if (entry.event !== "auth.login" || entry.outcome !== "failure") return;
   const now = Date.parse(entry.ts);
   const recent = (failures.get(entry.ip) ?? []).filter((t) => now - t <= config.bruteForceWindowMs);
@@ -86,8 +138,11 @@ async function raise(ip: string, now: number, triggerSeq: number): Promise<void>
     },
   };
 
-  const alert: AlertRecord = { id: indicator.id, ip, createdAt: created, indicator, evidence, status: "pending" };
+  const alert: AlertRecord = { id: indicator.id, ip, createdAt: created, indicator, evidence, status: "pending", severity: "high" };
   state.alerts.push(alert);
+  // Lines that arrived while the evidence was being sealed: correlate them now.
+  const since = evidenceEntries[0]?.seq ?? triggerSeq;
+  for (const e of readAll().filter((x) => x.seq > since && x.ip === ip)) report(alert, correlate(e, alert));
   save();
 
   if (!config.bcbctiEnabled) {
