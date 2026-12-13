@@ -1,0 +1,173 @@
+[CmdletBinding()]
+param(
+  [string]$Endpoint = "http://127.0.0.1:3000/api/ingest?source=windows-security",
+  [string]$Token = $env:INGEST_TOKEN,
+  [string]$SpoolDirectory = (Join-Path $env:ProgramData "LogSeal\forwarder"),
+  [ValidateRange(1, 500)][int]$BatchSize = 100,
+  [ValidateRange(1, 60)][int]$PollSeconds = 3,
+  [ValidateRange(1, 1440)][int]$LookbackMinutes = 10
+)
+
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+$principal = New-Object Security.Principal.WindowsPrincipal($identity)
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+  throw "Run this forwarder from PowerShell opened with 'Run as administrator' to read the Security log."
+}
+
+$null = New-Item -ItemType Directory -Path $SpoolDirectory -Force
+$queuePath = Join-Path $SpoolDirectory "pending.jsonl"
+$cursorPath = Join-Path $SpoolDirectory "cursor.txt"
+$rejectedPath = Join-Path $SpoolDirectory "rejected.jsonl"
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+
+function Add-DurableJsonLine([string]$Path, [object]$Value) {
+  $json = ConvertTo-Json -InputObject $Value -Depth 8 -Compress
+  $bytes = $utf8.GetBytes($json + "`n")
+  $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read)
+  try {
+    $stream.Write($bytes, 0, $bytes.Length)
+    $stream.Flush($true)
+  } finally {
+    $stream.Dispose()
+  }
+}
+
+function Write-Queue([object[]]$Items) {
+  $tempPath = "$queuePath.tmp"
+  $stream = [System.IO.File]::Open($tempPath, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+  try {
+    foreach ($item in $Items) {
+      $json = ConvertTo-Json -InputObject $item -Depth 8 -Compress
+      $bytes = $utf8.GetBytes($json + "`n")
+      $stream.Write($bytes, 0, $bytes.Length)
+    }
+    $stream.Flush($true)
+  } finally {
+    $stream.Dispose()
+  }
+  if ([System.IO.File]::Exists($queuePath)) {
+    [System.IO.File]::Replace($tempPath, $queuePath, $null)
+  } else {
+    [System.IO.File]::Move($tempPath, $queuePath)
+  }
+}
+
+function Read-Queue {
+  $items = New-Object 'System.Collections.Generic.List[object]'
+  if (-not [System.IO.File]::Exists($queuePath)) { return $items.ToArray() }
+  foreach ($line in [System.IO.File]::ReadAllLines($queuePath, $utf8)) {
+    if (-not [string]::IsNullOrWhiteSpace($line)) {
+      $items.Add((ConvertFrom-Json -InputObject $line))
+    }
+  }
+  return $items.ToArray()
+}
+
+function Read-EventFields($EventRecord) {
+  [xml]$xml = $EventRecord.ToXml()
+  $fields = @{}
+  foreach ($item in $xml.Event.EventData.Data) {
+    if ($item.Name) { $fields[[string]$item.Name] = [string]$item.InnerText }
+  }
+  return $fields
+}
+
+function Get-CurrentQueueLength {
+  if (-not [System.IO.File]::Exists($queuePath)) { return 0 }
+  return @([System.IO.File]::ReadAllLines($queuePath, $utf8) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }).Count
+}
+
+if (-not [System.IO.File]::Exists($cursorPath)) {
+  $start = (Get-Date).AddMinutes(-$LookbackMinutes)
+  $seed = @(Get-WinEvent -FilterHashtable @{ LogName = "Security"; Id = 4624, 4625; StartTime = $start } -ErrorAction SilentlyContinue)
+  if ($seed.Count) {
+    $cursor = [long](($seed | Measure-Object -Property RecordId -Minimum).Minimum) - 1
+    Write-Host "Starting with login events from the last $LookbackMinutes minutes. Older events are not replayed."
+  } else {
+    $latest = Get-WinEvent -LogName "Security" -MaxEvents 1 -ErrorAction Stop
+    $cursor = [long]$latest.RecordId
+    Write-Host "No recent 4624/4625 events found. Waiting for new login events."
+  }
+  [System.IO.File]::WriteAllText($cursorPath, [string]$cursor, $utf8)
+} else {
+  $cursor = [long][System.IO.File]::ReadAllText($cursorPath, $utf8).Trim()
+}
+
+$headers = @{}
+if (-not [string]::IsNullOrWhiteSpace($Token)) { $headers.Authorization = "Bearer $Token" }
+$retryDelay = 1
+$nextRetry = [DateTime]::MinValue
+Write-Host "Forwarding Windows Security login events to $Endpoint. Spool: $SpoolDirectory. Press Ctrl+C to stop."
+
+while ($true) {
+  try {
+    $latest = Get-WinEvent -LogName "Security" -MaxEvents 1 -ErrorAction Stop
+    if ([long]$latest.RecordId -lt $cursor) {
+      Write-Warning "The Security log was cleared or reset. Resuming from its current beginning; events cleared from Windows cannot be recovered."
+      $cursor = 0
+      [System.IO.File]::WriteAllText($cursorPath, "0", $utf8)
+    }
+
+    $query = "*[System[(EventID=4624 or EventID=4625) and EventRecordID > $cursor]]"
+    $newEvents = @(Get-WinEvent -LogName "Security" -FilterXPath $query -ErrorAction SilentlyContinue | Sort-Object RecordId)
+    if ($newEvents.Count) {
+      foreach ($eventRecord in $newEvents) {
+        $fields = Read-EventFields $eventRecord
+        $username = $fields["TargetUserName"]
+        $ip = $fields["IpAddress"]
+        if (-not $ip -or $ip -eq "-") { $ip = "unknown" }
+        $payload = @{
+          event_type = [string]$eventRecord.Id
+          username   = $username
+          source_ip  = $ip
+          timestamp  = $eventRecord.TimeCreated.ToUniversalTime().ToString("o")
+          event_id   = [string]$eventRecord.RecordId
+          detail     = "Windows Security event $($eventRecord.Id)"
+        }
+        Add-DurableJsonLine -Path $queuePath -Value $payload
+        $cursor = [long]$eventRecord.RecordId
+      }
+      [System.IO.File]::WriteAllText($cursorPath, [string]$cursor, $utf8)
+      Write-Host "Queued $($newEvents.Count) new login event(s); $((Get-CurrentQueueLength)) waiting for delivery."
+    }
+  } catch {
+    Write-Warning "Could not read or queue Windows Security events: $($_.Exception.Message)"
+  }
+
+  $queue = @(Read-Queue)
+  if ($queue.Count -and [DateTime]::UtcNow -ge $nextRetry) {
+    $batch = @($queue | Select-Object -First $BatchSize)
+    $body = ConvertTo-Json -InputObject @{ events = $batch } -Depth 8 -Compress
+    $response = $null
+    try {
+      $request = @{ Uri = $Endpoint; Method = "Post"; ContentType = "application/json"; Headers = $headers; Body = $body; ErrorAction = "Stop" }
+      $response = Invoke-RestMethod @request
+    } catch {
+      $httpResponse = $_.Exception.Response
+      if ($httpResponse -and $httpResponse.GetResponseStream()) {
+        $reader = New-Object System.IO.StreamReader($httpResponse.GetResponseStream())
+        try { $response = ConvertFrom-Json -InputObject $reader.ReadToEnd() -ErrorAction SilentlyContinue } finally { $reader.Dispose() }
+      }
+      if (-not $response -or $null -eq $response.rejected) {
+        Write-Warning "LogSeal delivery failed; keeping the queue and retrying in $retryDelay s. $($_.Exception.Message)"
+        $nextRetry = [DateTime]::UtcNow.AddSeconds($retryDelay)
+        $retryDelay = [Math]::Min(60, $retryDelay * 2)
+        Start-Sleep -Seconds $PollSeconds
+        continue
+      }
+    }
+
+    foreach ($rejection in @($response.rejected)) {
+      if ($null -ne $rejection.index -and $rejection.index -lt $batch.Count) {
+        Add-DurableJsonLine -Path $rejectedPath -Value @{ rejectedAt = [DateTime]::UtcNow.ToString("o"); reason = $rejection.error; event = $batch[$rejection.index] }
+      }
+    }
+    $remaining = @($queue | Select-Object -Skip $batch.Count)
+    Write-Queue -Items $remaining
+    $retryDelay = 1
+    $nextRetry = [DateTime]::MinValue
+    Write-Host "Delivered $($batch.Count - $(@($response.rejected).Count)) event(s); $($remaining.Count) remain queued."
+  }
+
+  Start-Sleep -Seconds $PollSeconds
+}
