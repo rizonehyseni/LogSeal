@@ -234,3 +234,19 @@ body.with-demo-bar .table-wrap { max-height: calc(100vh - 530px); }
 h2, .stat .v { font-family: "Syne", var(--sans); font-weight: 700; }
 h2 { font-size: 17px; letter-spacing: 0; }
 .stat .v { font-size: 26px; }
+
+/* Empty states: the seal, faded */
+.empty-state { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 8px; color: var(--muted); font-size: 14px; }
+.empty-state img { opacity: 0.16; filter: grayscale(0.3); }
+tr.empty td { padding: 40px 8px; }
+.seals li.empty-li { display: block; border: none; padding: 0; }
+
+/* More of the logo's voice: Syne for labels and short headings */
+th, .seals .v, #log-count, .demo-label, .empty-state span, .integrity .stat .l {
+  font-family: "Syne", var(--sans); font-weight: 700;
+}
+th { font-size: 12px; letter-spacing: 0.02em; }
+.seals .v { font-size: 13px; }
+#log-count { font-size: 13px; }
+.empty-state span { font-size: 15px; }
+.integrity .stat .l { font-weight: 700; font-size: 13px; }

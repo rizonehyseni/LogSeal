@@ -94,7 +94,7 @@ function renderLogs(logs) {
 
   $("log-count").textContent = `${logs.length} lines`;
   if (logs.length === 0 && deletedRows.length === 0) {
-    $("log-rows").innerHTML = `<tr class="empty"><td colspan="7">No log lines yet. Start traffic to begin.</td></tr>`;
+    $("log-rows").innerHTML = `<tr class="empty"><td colspan="7"><div class="empty-state"><img src="logo.svg" alt="" width="120" /><span>No log lines yet. Start traffic to begin.</span></div></td></tr>`;
     return;
   }
   // Show each deleted line where it used to be: before the first remaining
@@ -150,7 +150,7 @@ function renderSeals(seals) {
           <span><span>${s.heartbeat || s.count === 0 ? "Heartbeat, no new lines" : s.firstSeq === s.lastSeq ? `Line ${s.firstSeq}` : `Lines ${s.firstSeq}–${s.lastSeq}`}</span><br><span class="sum" title="${esc(s.checksum)}">${short(s.checksum.toLowerCase(), 14)}</span></span>
           <span class="state ${b ? (bad ? "bad" : "ok") : ""}">${state}</span>${link}</li>`;
       })
-      .join("") || `<li><span></span><span class="muted">Nothing sealed yet.</span><span></span></li>`;
+      .join("") || `<li class="empty-li"><div class="empty-state"><img src="logo.svg" alt="" width="64" /><span>Nothing sealed yet.</span></div></li>`;
 }
 
 
@@ -214,7 +214,7 @@ function renderVerdict() {
 }
 
 function renderAlerts(alerts) {
-  if (!alerts.length) return ($("alerts").innerHTML = `<p class="muted">No alerts.</p>`);
+  if (!alerts.length) return ($("alerts").innerHTML = `<div class="empty-state"><img src="logo.svg" alt="" width="64" /><span>No alerts.</span></div>`);
   $("alerts").innerHTML = alerts
     .slice()
     .reverse()
