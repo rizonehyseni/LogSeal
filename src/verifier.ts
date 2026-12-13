@@ -62,6 +62,19 @@ export interface SealGap {
   clock: "chain" | "sealer"; // chain: block timestamps of the anchors
 }
 
+async function mapConcurrent<T, R>(items: T[], limit: number, task: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    for (;;) {
+      const index = next++;
+      if (index >= items.length) return;
+      results[index] = await task(items[index]!, index);
+    }
+  }));
+  return results;
+}
+
 export async function verifyAll(): Promise<VerifyReport> {
   const tarId = state.streamTarId;
   const report: VerifyReport = {
@@ -93,15 +106,14 @@ export async function verifyAll(): Promise<VerifyReport> {
 
   // The contract, not the Registry or our own state, says how many batches exist.
   report.onChainVersions = await onChainVersionCount(tarId);
-  let previousChainChecksum: string | null = null;
-  let lastSealedSeq = 0;
-
-  for (let v = 1; v <= report.onChainVersions; v++) {
-    const result = await verifyBatch(tarId, v, entries, previousChainChecksum, reordered, unreadable);
-    report.batches.push(result);
-    previousChainChecksum = result.chainChecksum;
-    if (result.lastSeq) lastSealedSeq = Math.max(lastSealedSeq, result.lastSeq);
-  }
+  const versions = Array.from({ length: report.onChainVersions }, (_, i) => i + 1);
+  // Read independent checksums and Registry records concurrently while keeping
+  // results in version order for the chain-link checks.
+  const chainChecksums = await mapConcurrent(versions, 12, (v) => onChainChecksum(tarId, v));
+  report.batches = await mapConcurrent(versions, 12, (v, i) =>
+    verifyBatch(tarId, v, entries, i === 0 ? null : chainChecksums[i - 1]!, reordered, unreadable, chainChecksums[i]!),
+  );
+  const lastSealedSeq = report.batches.reduce((last, batch) => Math.max(last, batch.lastSeq ?? 0), 0);
 
   report.unsealedLines = entries.filter((e) => e.seq > lastSealedSeq).length;
   report.gaps = await findGaps(tarId, report.batches);
@@ -127,9 +139,8 @@ async function verifyBatch(
   previousChainChecksum: string | null,
   reordered: Set<number>,
   unreadableAll: UnreadableLine[],
+  chainChecksum: string,
 ): Promise<BatchResult> {
-  const chainChecksum = await onChainChecksum(tarId, version);
-
   // 1. Is the Registry's stored record the one that was anchored?
   let payload: SealPayload | null = null;
   let registryChecksum: string | null = null;
