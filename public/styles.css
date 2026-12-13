@@ -584,3 +584,10 @@ body, .top, .grid, .integrity, .control-bar, .page-view { transition: margin-lef
 #page-batches > .chart-panel { margin-bottom: 16px; }
 /* Batch details opens above the Sealed batches list: keep the usual gap */
 .selected-batch-details { margin-bottom: 16px; }
+
+/* Alerts page: numbers in the integrity strip's style, the Security log's table */
+.alerts-stats { margin: 0 0 14px; }
+.alerts-stats .stat .v { font: 700 20px "Syne", var(--sans); }
+.alerts-table { max-height: 320px; min-height: 0; }
+.alerts-table tr.jump { cursor: pointer; }
+#page-alerts > .chart-panel { margin-bottom: 16px; }

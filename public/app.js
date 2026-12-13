@@ -354,36 +354,39 @@ function renderIntegrityChart(seals) {
   host.append(legend);
 }
 
+// Alerts page: overview numbers and a table of alerts, in the dashboard's own
+// styles. A row opens the incident investigation.
 function renderAlertSourceChart(alerts) {
   const host = $("alert-source-chart");
-  const sources = new Map();
-  for (const alert of alerts) sources.set(alert.ip, (sources.get(alert.ip) ?? 0) + 1);
-  const rows = [...sources].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8);
-  if (!rows.length) {
-    host.innerHTML = `<div class="empty-state"><img src="favicon.svg" alt="" width="48" /><span>No alert sources yet.</span></div>`;
+  if (!alerts.length) {
+    host.innerHTML = `<div class="empty-state"><img src="favicon.svg" alt="" width="48" /><span>No alerts yet.</span></div>`;
     return;
   }
-  const W = 820, rowH = 38, H = rows.length * rowH + 12, left = 146, right = 46, trackW = W - left - right;
-  const max = Math.max(...rows.map(([, count]) => count));
-  const svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  svg.setAttribute("role", "group");
-  svg.setAttribute("aria-label", "Threat alerts by source IP. Select a row to filter the security log.");
-  rows.forEach(([ip, count], i) => {
-    const cy = 20 + i * rowH;
-    const label = svgEl("text", { x: left - 12, y: cy + 4, "text-anchor": "end", class: "chart-row-label" }, svg);
-    label.textContent = ip;
-    svgEl("rect", { x: left, y: cy - 8, width: trackW, height: 16, rx: 5, class: "chart-track" }, svg);
-    const barWidth = Math.max(4, trackW * count / max);
-    svgEl("rect", { x: left, y: cy - 8, width: barWidth, height: 16, rx: 5, class: "alert-source-bar" }, svg);
-    const amount = svgEl("text", { x: left + barWidth + 8, y: cy + 4, class: "chart-row-label" }, svg);
-    amount.textContent = String(count);
-    const hit = svgEl("rect", { x: 0, y: cy - rowH / 2, width: W, height: rowH, class: "chart-row-hit", tabindex: "0", role: "button",
-      "data-action": "filter-ip", "data-ip": ip, "aria-label": `Filter security log to ${ip}, ${count} alerts` }, svg);
-    const title = svgEl("title", {}, hit);
-    title.textContent = `${count} ${count === 1 ? "alert" : "alerts"} from ${ip}`;
-  });
-  host.replaceChildren(svg);
+  const sourceOf = (ip) => {
+    const via = currentLogEntries.find((l) => l.ip === ip && /^via /.test(l.detail ?? ""));
+    return via ? via.detail.slice(4).split(",")[0] : status?.logSource ? "SSH" : "Demo traffic";
+  };
+  const shared = { registered: "Shared via BCBCTI", pending: "Sharing…", failed: "Not shared", disabled: "BCBCTI off" };
+  const critical = alerts.filter((a) => a.severity === "critical").length;
+  const stat = (v, l, tone = "") => `<div class="stat ${v && tone ? tone : ""}"><span class="v">${v}</span><span class="l">${l}</span></div>`;
+  host.innerHTML = `
+    <div class="stats alerts-stats">
+      ${stat(alerts.length, alerts.length === 1 ? "alert" : "alerts")}
+      ${stat(critical, "critical", "bad")}
+      ${stat(alerts.filter((a) => a.status === "registered").length, "shared via BCBCTI")}
+      ${stat(alerts.filter((a) => a.evidencePackage).length, "with evidence package")}
+    </div>
+    <div class="table-wrap alerts-table"><table>
+      <thead><tr><th>Time</th><th>Threat</th><th>IP</th><th>Source</th><th>Severity</th><th>Sharing</th></tr></thead>
+      <tbody>${alerts
+        .slice()
+        .reverse()
+        .map((a) => `<tr class="jump" data-action="open-incident" data-id="${esc(a.id)}" title="Investigate this alert">
+          <td>${time(a.createdAt)}</td><td>Brute-force login</td><td class="mono">${esc(a.ip)}</td><td>${esc(sourceOf(a.ip))}</td>
+          <td><span class="sev ${a.severity === "critical" ? "critical" : "high"}">${a.severity === "critical" ? "Critical" : "High"}</span></td>
+          <td class="${a.status === "registered" ? "" : "muted"}">${esc(shared[a.status] ?? a.status)}</td></tr>`)
+        .join("")}</tbody>
+    </table></div>`;
 }
 
 function renderBatchVolumeChart(seals) {
@@ -1044,6 +1047,7 @@ document.addEventListener("click", (event) => {
     setTimeout(() => $("security-log").scrollIntoView({ behavior: "smooth", block: "start" }), 0);
   }
   if (action.dataset.action === "show-integrity") showPage("integrity", true);
+  if (action.dataset.action === "open-incident") openIncident(action.dataset.id);
   if (action.dataset.action === "show-batch") showBatchDetails(action.dataset.version);
   if (action.dataset.action === "show-batch-group") {
     const versions = action.dataset.versions.split(",").map(Number);
