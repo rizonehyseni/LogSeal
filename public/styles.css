@@ -579,3 +579,6 @@ body, .top, .grid, .integrity, .control-bar, .page-view { transition: margin-lef
 #logs-page-host .quick-filters { display: flex; }
 .quick-filters button.active { border-color: var(--brand); background: rgba(36, 94, 231, 0.14); }
 #logs-page-host .table-wrap { max-height: calc(100vh - 300px); min-height: 400px; }
+/* Sealed batches page: chart at its real size, and the usual gap below it */
+#batch-volume-chart svg { height: 170px; }
+#page-batches > .chart-panel { margin-bottom: 16px; }

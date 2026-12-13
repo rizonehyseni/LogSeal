@@ -393,13 +393,16 @@ function renderBatchVolumeChart(seals) {
     host.innerHTML = `<div class="empty-state"><img src="favicon.svg" alt="" width="48" /><span>No sealed batches yet.</span></div>`;
     return;
   }
-  const W = 900, H = 210, left = 42, right = 18, top = 16, bottom = 34;
+  // Drawn at the panel's real width, so bars and labels keep their size on wide screens.
+  const W = Math.max(560, host.clientWidth || 900), H = 170, left = 36, right = 12, top = 12, bottom = 26;
   const plotW = W - left - right, plotH = H - top - bottom;
   const max = Math.max(4, Math.ceil(Math.max(...points.map((point) => point.count)) / 2) * 2);
   const y = (value) => top + plotH - value / max * plotH;
-  const slot = plotW / points.length, barW = Math.max(5, Math.min(26, slot * .58));
+  const slot = plotW / points.length, barW = Math.max(4, Math.min(14, slot * .45));
   const svg = document.createElementNS(NS, "svg");
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("width", W);
+  svg.setAttribute("height", H);
   svg.setAttribute("role", "group");
   svg.setAttribute("aria-label", "Lines committed in each recent batch. Select a bar to inspect batch details.");
   [0, max / 2, max].forEach((value) => {
