@@ -1,0 +1,20 @@
+/* Integrity gauge (public/gauge.js): beside the Integrity page's chart */
+.ig-row { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+.ig-row > .chart-panel { margin-top: 0; }
+@media (max-width: 1100px) { .ig-row { grid-template-columns: 1fr; } }
+.gauge-panel { display: flex; flex-direction: column; }
+#integrity-gauge { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; }
+.gauge { width: 100%; max-width: 280px; height: auto; display: block; }
+.gseg { cursor: pointer; }
+.gseg.ok { fill: var(--ok); }
+.gseg.bad { fill: var(--bad); }
+.gseg:hover { opacity: 0.8; }
+.gnum { font: 700 26px "Syne", var(--sans); fill: var(--text); }
+.gsub { font: 12px var(--sans); fill: var(--muted); }
+.gsub.bad { fill: #ff7b72; font-weight: 600; }
+.gauge-legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin-top: 4px; }
+.gauge-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.gauge-legend i { width: 8px; height: 8px; border-radius: 50%; }
+.gauge-legend .ok { background: var(--ok); }
+.gauge-legend .bad { background: var(--bad); }
+.gauge-note { font-size: 11px; color: var(--muted); margin-top: 6px; }

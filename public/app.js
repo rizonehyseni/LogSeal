@@ -306,7 +306,9 @@ function renderSeals(seals) {
 
 function renderIntegrityChart(seals) {
   const host = $("integrity-chart");
-  const recent = seals.slice(-32);
+  // Batches with log lines only, like the integrity strip and the gauge; empty
+  // heartbeat seals would push a tampered batch off the axis.
+  const recent = seals.filter((s) => !(s.heartbeat || s.count === 0)).slice(-32);
   if (!recent.length) {
     $("integrity-chart-summary").textContent = "Waiting for the first seal";
     host.innerHTML = `<div class="empty-state"><img src="favicon.svg" alt="" width="56" /><span>No sealed batches to compare yet.</span></div>`;
