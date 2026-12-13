@@ -473,19 +473,12 @@ function renderVerdict() {
   const tampered = lineBatches.length - verified;
   const gaps = report?.gaps.length ?? 0;
   if (report && !findings.length && lineBatches.length) lastCleanAt = report.checkedAt;
-  const chip = !report
-    ? `<span class="chip">Not checked yet</span>`
-    : findings.length
-      ? `<span class="chip bad">${plural(findings.length, "finding")}</span>`
-      : report.batches.length
-        ? `<span class="chip ok">Verified</span>`
-        : `<span class="chip">Nothing sealed yet</span>`;
   const stat = (value, label, tone = "", title = "") =>
     `<div class="stat ${report && value ? tone : ""}"${title ? ` title="${title}"` : ""}><span class="v">${report ? value : "–"}</span><span class="l">${label}</span></div>`;
   const every = status?.verifyIntervalSeconds ? `, rechecked every ${status.verifyIntervalSeconds} s` : "";
   $("verdict").innerHTML = `
     <div class="strip-row">
-      <h2>Integrity</h2>${chip}
+      <h2>Integrity</h2>
       <div class="stats">
         ${stat(lineBatches.length, "batches sealed", "", report ? `${checked} lines in ${lineBatches.length} batches` : "")}
         ${stat(verified, "verified")}
