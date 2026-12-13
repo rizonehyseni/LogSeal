@@ -132,6 +132,7 @@ function renderLogs(logs) {
   // Lines the verifier says were sealed but are no longer in the file.
   for (const seq of deletedSeqs) if (!present.has(seq)) rows.push({ seq, deleted: true });
   const parsedFilter = parseLogFilter(filterQuery);
+  $("filter-form").classList.toggle("has-filter", Boolean(filterQuery.trim()));
   const matches = (row) => !parsedFilter.error && parsedFilter.terms.every(({ field, matcher }) => matcher.test(String(row[field] ?? "")));
   const logRows = rows.filter((r) => !r.deleted && matches(r)).slice(-300).reverse();
   const deletedRows = filterQuery.trim() ? [] : rows.filter((r) => r.deleted).sort((a, b) => b.seq - a.seq);
