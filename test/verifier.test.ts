@@ -18,7 +18,8 @@ process.env.REGISTRY_DATA_DIR = path.join(dataDir, "no-registry-access");
 
 const { registry } = await import("../src/registry.js");
 const logstore = await import("../src/logstore.js");
-const { sealPending } = await import("../src/sealer.js");
+const { sealIfDue, sealPending } = await import("../src/sealer.js");
+const { config } = await import("../src/config.js");
 const { resetStream } = await import("../src/state.js");
 const { verifyAll, proofFor, checkLineProof } = await import("../src/verifier.js");
 const { forgeRecords } = await import("../src/simulate.js");
@@ -129,6 +130,26 @@ describe("verification against the chain", opts, () => {
     assert.equal(r.summary.modified, 0);
     assert.equal(statusOf(r, 4), "intact");
     assert.equal(statusOf(r, 6), "intact");
+  });
+
+  test("an empty heartbeat is sealed without misclassifying the last real line", async () => {
+    config.sealIntervalMs = 2_000;
+    try {
+      await sealedStream(1);
+      const last = stateModule.state.seals.at(-1)!;
+      last.sealedAt = new Date(Date.now() - 3_000).toISOString();
+      await sealIfDue();
+      const heartbeat = stateModule.state.seals.at(-1)!;
+      assert.equal(heartbeat.heartbeat, true);
+      assert.equal(heartbeat.count, 0);
+      assert.equal(heartbeat.firstSeq, 1);
+      assert.equal(heartbeat.lastSeq, 1);
+      const report = await verifyAll();
+      assert.equal(statusOf(report, 1), "intact");
+      assert.equal(report.summary.tampered, 0);
+    } finally {
+      config.sealIntervalMs = 0;
+    }
   });
 
   test("alert evidence only names lines that are already sealed", async () => {
