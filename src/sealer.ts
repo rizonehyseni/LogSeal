@@ -16,7 +16,6 @@ const PROFILE = {
     firstSeq: { "@id": "logseal:firstSeq", "@type": "xsd:integer" },
     lastSeq: { "@id": "logseal:lastSeq", "@type": "xsd:integer" },
     count: { "@id": "logseal:count", "@type": "xsd:integer" },
-    heartbeat: { "@id": "logseal:heartbeat", "@type": "xsd:boolean" },
     leafAlgorithm: { "@id": "logseal:leafAlgorithm", "@type": "xsd:string" },
     seqs: { "@id": "logseal:seqs", "@container": "@list" },
     leaves: { "@id": "logseal:leaves", "@container": "@list" },
@@ -115,7 +114,6 @@ async function sealBatch(entries: ReturnType<typeof readAll>, heartbeat = false)
     firstSeq: isHeartbeat ? lastSealedSeq() + 1 : entries[0].seq,
     lastSeq: isHeartbeat ? lastSealedSeq() : entries.at(-1)!.seq,
     count: entries.length,
-    ...(isHeartbeat ? { heartbeat: true } : {}),
     leafAlgorithm: "sha256-jcs",
     // Sequence numbers are stored, not assumed consecutive: a line lost before
     // sealing must not shift the fingerprints of the lines after it.
@@ -138,7 +136,7 @@ async function sealBatch(entries: ReturnType<typeof readAll>, heartbeat = false)
     firstSeq: payload.firstSeq,
     lastSeq: payload.lastSeq,
     count: payload.count,
-    ...(heartbeat ? { heartbeat: true } : {}),
+    ...(isHeartbeat ? { heartbeat: true } : {}),
     checksum: tar.checksum,
     sealedAt: payload.sealedAt,
     payload,

@@ -21,13 +21,12 @@ export interface SealPayload {
   firstSeq: number;
   lastSeq: number;
   count: number;
-  heartbeat?: boolean;
   leafAlgorithm: "sha256-jcs";
   seqs: number[]; // sequence number of each sealed line, in the order of leaves
   leaves: string[];
   previousChecksum: string | null;
   sealedAt: string;
-  heartbeat?: true; // empty batch: sealing was running, nothing was logged
+  heartbeat?: boolean; // empty batch: sealing was running, nothing was logged
 }
 
 /** Position of a line's fingerprint in a sealed batch, or -1 if the batch did not seal it. */
