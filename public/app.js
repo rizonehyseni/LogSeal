@@ -132,14 +132,14 @@ function renderLogs(logs) {
   // Lines the verifier says were sealed but are no longer in the file.
   for (const seq of deletedSeqs) if (!present.has(seq)) rows.push({ seq, deleted: true });
   const parsedFilter = parseLogFilter(filterQuery);
-  const matches = (row) => parsedFilter.terms.every(({ field, matcher }) => matcher.test(String(row[field] ?? "")));
+  const matches = (row) => !parsedFilter.error && parsedFilter.terms.every(({ field, matcher }) => matcher.test(String(row[field] ?? "")));
   const logRows = rows.filter((r) => !r.deleted && matches(r)).slice(-300).reverse();
   const deletedRows = filterQuery.trim() ? [] : rows.filter((r) => r.deleted).sort((a, b) => b.seq - a.seq);
 
   $("filter-error").textContent = parsedFilter.error;
   $("filter-error").hidden = !parsedFilter.error;
   $("log-filter").setAttribute("aria-invalid", parsedFilter.error ? "true" : "false");
-  $("clear-log-filter").disabled = !filterQuery;
+  $("clear-log-filter").disabled = !$("log-filter").value;
   $("log-count").textContent = filterQuery.trim() ? `${logRows.length} of ${logs.length} lines` : `${logs.length} lines`;
   if (logRows.length === 0 && deletedRows.length === 0) {
     const message = logs.length === 0 ? "No log lines yet. Start traffic to begin." : "No lines match this filter.";
@@ -731,9 +731,13 @@ $("findings").addEventListener("click", (e) => {
   if (tr) jumpToLine(Number(tr.dataset.seq));
 });
 $("findings-close").onclick = closeFindings;
-$("log-filter").addEventListener("input", (e) => {
-  filterQuery = e.target.value;
+$("filter-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  filterQuery = $("log-filter").value;
   renderLogs(currentLogEntries);
+});
+$("log-filter").addEventListener("input", (e) => {
+  $("clear-log-filter").disabled = !e.target.value;
 });
 $("clear-log-filter").onclick = () => {
   filterQuery = "";
