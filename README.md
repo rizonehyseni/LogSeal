@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://drive.google.com/file/d/1nlaMkckYj95eELAtY-yiwbC3NI_lVNVv/view?usp=sharing"><b>Demo video (2 min)</b></a> &nbsp;&middot;&nbsp;
+  <a href="https://drive.google.com/file/d/1nlaMkckYj95eELAtY-yiwbC3NI_lVNVv/view?usp=sharing"><b>Demo video</b></a> &nbsp;&middot;&nbsp;
   <a href="#run-it">Run it</a> &nbsp;&middot;&nbsp;
   <a href="#demo-in-six-steps">Demo</a> &nbsp;&middot;&nbsp;
   <a href="#a-tour-of-the-dashboard">Screenshots</a> &nbsp;&middot;&nbsp;
