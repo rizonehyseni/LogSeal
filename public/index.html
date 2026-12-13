@@ -13,11 +13,10 @@
       <h1><img src="logo-lockup.svg" alt="LogSeal" width="150" height="51" class="logo" /></h1>
     </div>
     <form class="top-search" id="filter-form" role="search">
-      <label class="sr-only" for="log-filter">Search security logs</label>
-      <span class="search-icon" aria-hidden="true"></span>
-      <input id="log-filter" type="search" placeholder="Search logs" title="Use case-insensitive regular expressions in field=pattern filters; join conditions with +, e.g. ip=^10\. + user=arta.*." autocomplete="off" spellcheck="false" />
-      <button class="small" type="submit">Search</button>
-      <button class="small quiet" id="clear-log-filter" type="button" disabled>Clear</button>
+      <label class="sr-only" for="log-filter">Log filter expression</label>
+      <input id="log-filter" type="text" enterkeyhint="search" placeholder="Enter regex…" title="Use case-insensitive regular expressions in field=pattern filters; join conditions with +, e.g. ip=^10\. + user=arta.*." autocomplete="off" spellcheck="false" />
+      <button class="icon-button" type="submit" aria-label="Apply filter" title="Apply filter"><span class="search-icon" aria-hidden="true"></span></button>
+      <button class="icon-button clear-filter" id="clear-log-filter" type="button" aria-label="Clear filter" title="Clear filter" disabled>×</button>
       <span class="muted small" id="log-count" aria-live="polite"></span>
     </form>
     <div class="top-right">
