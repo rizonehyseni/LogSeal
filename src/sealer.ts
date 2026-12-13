@@ -22,6 +22,7 @@ const PROFILE = {
     leaves: { "@id": "logseal:leaves", "@container": "@list" },
     previousChecksum: { "@id": "logseal:previousChecksum", "@type": "xsd:string" },
     sealedAt: { "@id": "logseal:sealedAt", "@type": "xsd:dateTime" },
+    heartbeat: { "@id": "logseal:heartbeat", "@type": "xsd:boolean" },
   },
   "@id": "https://logseal.example/profiles/sealed-log-batch/v1",
 };
@@ -40,12 +41,21 @@ export function lastSealedSeq(): number {
   return state.seals.at(-1)?.lastSeq ?? 0;
 }
 
+// Demo switch: an intruder who stops the logging agent stops sealing too.
+let paused = false;
+export const sealingPaused = () => paused;
+export function setSealingPaused(value: boolean): void {
+  paused = value;
+}
+
 /**
- * Seals a partial batch once its oldest unsealed line is older than the seal
- * interval. Checked every few seconds by the server.
+ * Called every few seconds by the server. Seals a partial batch once its
+ * oldest line has waited a seal interval. With nothing to seal, it seals an
+ * empty heartbeat batch once a seal interval has passed since the last seal,
+ * so a stop in sealing shows as a gap in the anchor times on the chain.
  */
 export async function sealIfDue(now = Date.now()): Promise<void> {
-  if (config.sealIntervalMs <= 0) return;
+  if (config.sealIntervalMs <= 0 || paused) return;
   const unsealed = readAll().filter((e) => e.seq > lastSealedSeq());
   const oldest = unsealed
     .reduce<number | null>((min, e) => {
@@ -95,15 +105,17 @@ async function run(force: boolean): Promise<SealRecord | null> {
 async function sealBatch(entries: ReturnType<typeof readAll>, heartbeat = false): Promise<SealRecord> {
   const profileTarId = await ensureProfile();
   const previous = state.seals.at(-1) ?? null;
+  const isHeartbeat = heartbeat || entries.length === 0;
   const payload: SealPayload = {
     "@context": profileTarId,
     "@type": "SealedLogBatch",
     stream: config.streamName,
     batch: (previous?.version ?? 0) + 1,
-    firstSeq: entries[0]?.seq ?? lastSealedSeq(),
-    lastSeq: entries.at(-1)?.seq ?? lastSealedSeq(),
+    // A heartbeat covers no lines: firstSeq is one past lastSeq.
+    firstSeq: isHeartbeat ? lastSealedSeq() + 1 : entries[0].seq,
+    lastSeq: isHeartbeat ? lastSealedSeq() : entries.at(-1)!.seq,
     count: entries.length,
-    ...(heartbeat ? { heartbeat: true } : {}),
+    ...(isHeartbeat ? { heartbeat: true } : {}),
     leafAlgorithm: "sha256-jcs",
     // Sequence numbers are stored, not assumed consecutive: a line lost before
     // sealing must not shift the fingerprints of the lines after it.
@@ -112,6 +124,7 @@ async function sealBatch(entries: ReturnType<typeof readAll>, heartbeat = false)
     // Hash chain: each batch names the checksum of the one before it.
     previousChecksum: previous ? previous.checksum.toLowerCase() : null,
     sealedAt: new Date().toISOString(),
+    ...(isHeartbeat ? { heartbeat: true as const } : {}),
   };
 
   // One TAR per log stream; each batch is a new version of it.

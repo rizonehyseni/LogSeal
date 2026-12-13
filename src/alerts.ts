@@ -64,7 +64,7 @@ async function raise(ip: string, now: number, triggerSeq: number): Promise<void>
     name: `Brute-force login source ${ip}`,
     description: `${evidence.length} failed logins within ${config.bruteForceWindowMs / 1000}s against ${config.streamName}.`,
     indicator_types: ["malicious-activity"],
-    pattern: `[ipv4-addr:value = '${ip}']`,
+    pattern: `[${ip.includes(":") ? "ipv6-addr" : "ipv4-addr"}:value = '${ip}']`,
     pattern_type: "stix",
     valid_from: created,
     // Points to the sealed log lines that back the alert. A partner can check

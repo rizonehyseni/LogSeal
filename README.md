@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" alt="" width="72" height="72" />
+
 # LogSeal
 
 Security logs that nobody can quietly edit, and threat alerts that partners can check without seeing your logs.
@@ -25,13 +27,14 @@ Open http://localhost:3000.
 
 The first `docker compose up` downloads the images, which takes a few minutes. The stack uses ports 8080 (BCBCTI), 6060 (Registry API), 8545 (local chain) and 5100 (explorer). Stop any other Compellio stack first.
 
-## Demo in five steps
+## Demo in six steps
 
 1. **Start traffic.** Simulated staff activity is written to `data/logs/auth.log`. Every 8 lines, or after 30 seconds of silence, LogSeal anchors a batch or an empty heartbeat as a new version of the stream's TAR. Verification reports a gap after two missed intervals. Gap times use the app clock, so they are tamper-evident records rather than trusted timestamps.
 2. **Simulate attack.** Failed logins on the admin account from one IP, a successful login, a data export and a new owner account. After 5 failures LogSeal seals the evidence and sends a STIX indicator to BCBCTI. Click **Verify as partner** on the alert.
 3. **Verify against blockchain.** Every batch is checked against its on-chain checksum. All green. Verification only reads: lines not sealed yet are listed as unchecked, never sealed by the check.
 4. **Edit the log file.** The attacker comes back later and makes the successful login look internal and deletes the account creation. (The demo seals any pending lines first, as if the next seal had already happened.) Verify again: LogSeal names the exact lines. It also reports lines that were inserted, moved out of order, or damaged so they no longer parse.
-5. **Rewrite stored records.** The attacker, now with admin rights, also rewrites LogSeal's copy and the Registry's stored copy of the sealed batches so they match the edited log. Verify again: the stored records no longer match the checksums on the chain, which nobody can change.
+5. **Stop logging.** The attacker stops the logging agent: nothing is logged or sealed. Wait a minute or more, restart logging, and verify: LogSeal reports the period with no seal. While idle, LogSeal seals an empty heartbeat batch every 30 seconds, so a gap in the anchors on the chain means sealing was stopped. The gap is measured with the block timestamps of the anchors, so batches added later with invented times cannot fill it.
+6. **Rewrite stored records.** The attacker, now with admin rights, also rewrites LogSeal's copy and the Registry's stored copy of the sealed batches so they match the edited log. Verify again: the stored records no longer match the checksums on the chain, which nobody can change.
 
 Click any log line for an auditor proof: that line, its sealed fingerprint and the on-chain checksum of its batch, with no other line disclosed. **Download proof file** saves it as JSON that anyone can check with access to the chain alone, without LogSeal or the Registry:
 
@@ -68,6 +71,19 @@ npm test
 ```
 
 The tests seal real batches through the Registry API, tamper with the log in each way the verifier knows (modified, deleted, inserted, reordered and damaged lines, a forged copy of a record, an edited proof file) and check that each one is reported. They are skipped when the Registry is not reachable.
+
+### Real SSH logins
+
+LogSeal can read real SSH login attempts alongside the simulator. Set `LOG_SOURCE` to the file sshd writes to, or to `journald` on systems that log SSH only to the systemd journal:
+
+```bash
+sudo apt install openssh-server
+sudo usermod -aG adm $USER           # read access to /var/log/auth.log; log out and back in
+LOG_SOURCE=/var/log/auth.log npm start
+# or: LOG_SOURCE=journald npm start  (your user needs to be in the systemd-journal group)
+```
+
+Then try `ssh admin@localhost` and type a wrong password five times. LogSeal reads each `Failed password` and `Accepted` line from sshd, seals it like any other log line, and raises a brute-force alert for the source IP through BCBCTI. It reads only new lines, and follows the file when it is rotated.
 
 ## How it uses the Compellio Registry API
 
@@ -113,9 +129,11 @@ All settings are environment variables with working defaults for the local stack
 | `BCBCTI_URL` | `http://127.0.0.1:8080/api` | BCBCTI TAXII server |
 | `BCBCTI_ENABLED` | `true` | Set to `false` to run without BCBCTI |
 | `BATCH_SIZE` | `8` | Log lines per sealed batch |
-| `SEAL_INTERVAL_SECONDS` | `30` | Also seal a partial batch once its oldest line is this old. `0` turns it off |
+| `SEAL_INTERVAL_SECONDS` | `30` | Also seal a partial batch once its oldest line is this old, and seal an empty heartbeat when nothing was logged for this long. `0` turns both off |
+| `GAP_GRACE_SECONDS` | `15` | A sealing gap is reported when two anchors are more than 2 x the seal interval plus this apart |
 | `BRUTE_FORCE_THRESHOLD` | `5` | Failed logins from one IP that raise an alert |
 | `BRUTE_FORCE_WINDOW_SECONDS` | `60` | Window for the rule above |
+| `LOG_SOURCE` | unset | Real SSH logins: a file sshd writes to (e.g. `/var/log/auth.log`) or `journald` |
 | `REGISTRY_DATA_DIR` | `data/registry` | Registry data folder, used only by the "Rewrite stored records" demo |
 
 
@@ -133,11 +151,12 @@ Then start LogSeal with `CHAIN_RPC=https://node.shadownet.etherlink.com EXPLORER
 
 ## Limits of this proof of concept
 
-- **LogSeal detects changes after a batch is sealed.** It cannot prove the logger captured every event, and it cannot stop an administrator from disabling logging before lines are sealed. New lines are protected once their batch is sealed: after 8 lines or 30 seconds, whichever comes first.
+- **LogSeal detects changes after a batch is sealed.** New lines are protected once their batch is sealed: after 8 lines or 30 seconds, whichever comes first.
+- **Stopping the sealer shows as a gap, but a running sealer cannot prove the logger saw every event.** If the logging source drops events while LogSeal keeps sealing heartbeats, nothing looks wrong. The gap check also needs `eth_getLogs` on the chain's RPC endpoint; without it, LogSeal falls back to the times written in its own records.
 - **The chain holds checksums, not logs.** Verification compares the Registry's stored batch record with the checksum read from the TAR contract, and each log line with its fingerprint in that record. The logs and records stay off-chain.
 - **A deleted line can be shown as sealed and missing, not recovered.** Its content is gone; the verifier reports its sequence number and sealed fingerprint.
 - **The demo chain is local**, so the proofs here are a demonstration. For outside parties to verify independently, run the Registry on a public network (see the testnet section) and share the TAR id with them.
-- The log source is simulated. Everything after the log file (sealing, verification, alerts) is real.
+- The demo traffic is simulated. Real SSH logins can be read with `LOG_SOURCE` (see above); other log formats need their own parser.
 - The dashboard has no login. It listens on localhost only by default, and the demo controls can be switched off with `DEMO_CONTROLS=false`.
 - One log stream and one detection rule (brute-force logins).
 - Rewriting the Registry's stored records needs file access to the Registry's data folder, which the local stack provides.
@@ -156,6 +175,8 @@ src/
   evidence.ts    incident evidence packages: capture and chain-only check
   logstore.ts    append-only JSON lines log with salted entries
   simulate.ts    simulated traffic, attack and tampering
+  ingest.ts      real SSH logins from a log file or the systemd journal
+  events.ts      one entry point for new events: log, detect, seal
   cli/verify.ts        command-line verifier
   cli/verify-proof.ts     checks a single-line proof file against the chain
   cli/verify-evidence.ts  checks an incident evidence package against the chain
