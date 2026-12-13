@@ -91,6 +91,14 @@ export function hideTracks(): { modified: number[]; deleted: number[] } {
     const first = kept.findIndex((e) => attackers.has(e.ip) && e.outcome === "failure");
     if (first !== -1) deleted.push(...kept.splice(first, 1).map((e) => e.seq));
   }
+  // Real application logs may not contain the demo attacker IP or an alert
+  // yet. Keep the control useful for a tamper demonstration by editing the
+  // latest available record's detail without inventing or replacing its IP.
+  if (modified.length === 0 && deleted.length === 0 && kept.length > 0) {
+    const latest = kept.at(-1)!;
+    latest.detail = latest.detail ? `${latest.detail} [edited]` : "[edited by demo attack]";
+    modified.push(latest.seq);
+  }
   writeAll(kept);
   return { modified, deleted };
 }
