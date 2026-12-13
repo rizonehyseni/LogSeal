@@ -264,3 +264,17 @@ details.stix pre { margin-top: 6px; }
 /* Seal legend below the chart */
 .seal-legend { margin: 4px 0 2px 36px; }
 .legend-title { color: var(--text); font-weight: 600; }
+
+/* Drill-down: click an IP to filter the log, a finding to jump to its line */
+.ip-link, .alert-ip { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.ip-link:hover, .alert-ip:hover { text-decoration: underline; text-underline-offset: 3px; }
+.alert-ip { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 20px; font-weight: 600; }
+.filter-chip { display: inline-flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px; border-radius: 999px;
+  background: rgba(36, 94, 231, 0.14); border: 1px solid rgba(111, 155, 255, 0.45); color: var(--text); font-family: var(--sans); font-weight: 500; font-size: 13px; cursor: pointer; }
+.filter-chip:hover { background: rgba(36, 94, 231, 0.24); }
+.findings tr.jump { cursor: pointer; }
+.findings tr.jump:hover td { background: rgba(255, 255, 255, 0.03); }
+#log-rows tr.flash td { background: rgba(111, 155, 255, 0.22); }
+
+/* Header in the logo's typeface too */
+.top .services, .top > div > a, #verify { font-family: "Syne", var(--sans); font-weight: 700; letter-spacing: 0.01em; }
