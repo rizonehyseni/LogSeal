@@ -353,8 +353,9 @@ button.outline-bad:hover { background: rgba(248, 81, 73, 0.12); border-color: rg
 .timeline .cluster-n { font-size: 10px; font-weight: 700; fill: #000; pointer-events: none; font-variant-numeric: tabular-nums; }
 @media (max-width: 700px) {
   .logs > .panel-head { align-items: flex-start; flex-direction: column; }
-  .log-tools { width: 100%; margin-left: 0; }
-  #log-filter { width: auto; min-width: 0; flex: 1; }
+  .top { padding: 12px 16px; }
+  .top-search { order: 3; flex: 1 0 100%; max-width: none; min-width: 0; }
+  .top-right { gap: 10px; }
 }
 /* Clickable IPs look like text: no button box, an underline on hover */
 button.ip-link, button.ip-link:hover, button.alert-ip, button.alert-ip:hover {
