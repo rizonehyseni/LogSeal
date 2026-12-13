@@ -341,3 +341,7 @@ body.with-control-bar { padding-bottom: 64px; }
 @media (min-width: 1101px) {
   .alerts-panel .alerts { flex: 0 1 auto; }
 }
+
+/* Several seals at almost the same time: one marker with a count */
+.timeline .seal.cluster { stroke-width: 2; }
+.timeline .cluster-n { font-size: 10px; font-weight: 700; fill: #000; pointer-events: none; font-variant-numeric: tabular-nums; }

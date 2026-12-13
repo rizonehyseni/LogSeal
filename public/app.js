@@ -474,6 +474,9 @@ function renderTimeline(logs = lastLogs, seals = lastSeals) {
       lbl.textContent = `No seals, ${g.seconds} s`;
     }
   }
+  // Seals closer together than a marker's width are drawn as one marker with
+  // a count. It takes the worst status in the group, so tampering always shows.
+  const marks = [];
   for (const s of seals) {
     const t = sealTime.get(s.version);
     if (!(t >= start && t <= end + BUCKET_MS)) continue;
@@ -482,9 +485,33 @@ function renderTimeline(logs = lastLogs, seals = lastSeals) {
     const heartbeat = s.count === 0;
     const what = heartbeat ? "Heartbeat, no new lines" : s.firstSeq === s.lastSeq ? `Line ${s.firstSeq}` : `Lines ${s.firstSeq}–${s.lastSeq}`;
     const verdictText = !b ? "not verified yet" : b.status === "intact" ? "matches the chain" : b.status === "tampered" ? "lines changed" : "record rewritten";
-    svgEl("circle", { cx: x(t), cy: trackY, r: heartbeat ? 3.5 : 5, class: `seal ${state}${heartbeat ? " heartbeat" : ""}` }, svg);
-    svgEl("circle", { cx: x(t), cy: trackY, r: 12, class: "hit", tabindex: 0,
-      "data-tip": `Batch v${s.version}, ${time(s.sealedAt)}|${what}|${verdictText}` }, svg);
+    marks.push({ s, t, cx: x(t), state, heartbeat, what, verdictText });
+  }
+  marks.sort((a, b) => a.cx - b.cx);
+  const groups = [];
+  for (const m of marks) {
+    const g = groups.at(-1);
+    if (g && m.cx - g[0].cx < 14) g.push(m);
+    else groups.push([m]);
+  }
+  const rank = { bad: 2, pending: 1, ok: 0 };
+  for (const g of groups) {
+    if (g.length === 1) {
+      const m = g[0];
+      svgEl("circle", { cx: m.cx, cy: trackY, r: m.heartbeat ? 3.5 : 5, class: `seal ${m.state}${m.heartbeat ? " heartbeat" : ""}` }, svg);
+      svgEl("circle", { cx: m.cx, cy: trackY, r: 12, class: "hit", tabindex: 0,
+        "data-tip": `Batch v${m.s.version}, ${time(m.s.sealedAt)}|${m.what}|${m.verdictText}` }, svg);
+      continue;
+    }
+    const cx = g.reduce((n, m) => n + m.cx, 0) / g.length;
+    const state = g.reduce((w, m) => (rank[m.state] > rank[w] ? m.state : w), "ok");
+    svgEl("circle", { cx, cy: trackY, r: 8, class: `seal cluster ${state}` }, svg);
+    const n = svgEl("text", { x: cx, y: trackY + 3.5, class: "cluster-n", "text-anchor": "middle" }, svg);
+    n.textContent = g.length;
+    const rows = g.slice(0, 6).map((m) => `v${m.s.version}: ${m.what.replace("Heartbeat, no new lines", "heartbeat")}, ${m.verdictText}`);
+    if (g.length > 6) rows.push(`and ${g.length - 6} more`);
+    svgEl("circle", { cx, cy: trackY, r: 14, class: "hit", tabindex: 0,
+      "data-tip": `${g.length} batches, ${time(g[0].s.sealedAt)}–${time(g.at(-1).s.sealedAt)}|${rows.join("|")}` }, svg);
   }
 
   host.replaceChildren(svg);
