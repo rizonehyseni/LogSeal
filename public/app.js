@@ -10,6 +10,14 @@ const api = async (path, opts = {}) => {
   return data;
 };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const safeHttpUrl = (value) => {
+  try {
+    const url = new URL(value, window.location.href);
+    return ["http:", "https:"].includes(url.protocol) ? esc(url.href) : "#";
+  } catch {
+    return "#";
+  }
+};
 const lines = (list) => `line${list.length > 1 ? "s" : ""} ${list.join(", ")}`;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const short = (h, n = 10) => (h ? `${h.slice(0, n)}…${h.slice(-6)}` : "");
@@ -124,7 +132,7 @@ function renderSeals(seals) {
         const link = s.version > 1 ? `<span class="link ${b && !b.chainLinkOk && b.status !== "record-altered" ? "broken" : ""}" aria-hidden="true"></span>` : "";
         return `<li class="${[bad ? "bad" : "", isFresh(s.version) ? "fresh" : ""].join(" ")}">
           <span class="v">v${s.version}</span>
-          <span><span>Lines ${s.firstSeq}–${s.lastSeq}</span><br><span class="sum" title="${s.checksum}">${short(s.checksum.toLowerCase(), 14)}</span></span>
+          <span><span>${s.heartbeat ? "Heartbeat" : `Lines ${s.firstSeq}–${s.lastSeq}`}</span><br><span class="sum" title="${esc(s.checksum)}">${short(s.checksum.toLowerCase(), 14)}</span></span>
           <span class="state ${b ? (bad ? "bad" : "ok") : ""}">${state}</span>${link}</li>`;
       })
       .join("") || `<li><span></span><span class="muted">Nothing sealed yet.</span><span></span></li>`;
@@ -153,6 +161,9 @@ function renderVerdict() {
     return;
   }
   const parts = [];
+  for (const gap of report.gaps ?? []) {
+    parts.push(`Logging gap: no recorded seal from ${time(gap.from)} to ${time(gap.to)} (${gap.seconds} s).`);
+  }
   for (const b of report.batches.filter((x) => x.status !== "intact")) {
     if (b.status === "record-altered") {
       parts.push(`Batch ${b.version}: the stored record no longer matches its on-chain checksum. It was rewritten after sealing.`);
@@ -175,7 +186,7 @@ function renderVerdict() {
   if (s.unreadable > sealedDamage) parts.push(`${plural(s.unreadable - sealedDamage, "damaged line")} after the last sealed batch.`);
   if (report.unsealedLines) parts.push(pendingNote().trim());
   el.className = "verdict bad";
-  el.innerHTML = `<strong>${s.tampered ? `Tampering detected in ${s.tampered} of ${report.batches.length} batches.` : "Damaged lines found in the log file."}</strong>
+  el.innerHTML = `<strong>${s.gaps ? "A sealing gap was detected." : s.tampered ? `Tampering detected in ${s.tampered} of ${report.batches.length} batches.` : "Damaged lines found in the log file."}</strong>
     <div class="detail">${parts.map(esc).join("<br>")}</div>`;
 }
 
@@ -192,7 +203,7 @@ function renderAlerts(alerts) {
         <div class="muted">${time(a.createdAt)}, ${stateText.toLowerCase()}</div>
         <dl class="kv">
           <dt>STIX pattern</dt><dd>${esc(a.indicator.pattern)}</dd>
-          ${a.tarId ? `<dt>Alert TAR</dt><dd><a href="${a.explorerUrl}" target="_blank" rel="noopener">${esc(short(a.tarId.split(":").pop(), 10))}</a></dd>` : ""}
+          ${a.tarId ? `<dt>Alert TAR</dt><dd><a href="${safeHttpUrl(a.explorerUrl)}" target="_blank" rel="noopener">${esc(short(a.tarId.split(":").pop(), 10))}</a></dd>` : ""}
           <dt>Evidence</dt><dd>lines ${a.evidence.map((e) => e.seq).join(", ")}</dd>
         </dl>
         ${a.error ? `<p class="flag">${esc(a.error)}</p>` : ""}
