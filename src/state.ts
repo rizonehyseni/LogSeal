@@ -83,11 +83,35 @@ const empty = (): AppState => ({ profileTarId: null, streamTarId: null, nextSeq:
 export let state: AppState = load();
 
 function load(): AppState {
+  let text: string;
   try {
-    return { ...empty(), ...JSON.parse(fs.readFileSync(paths.stateFile, "utf8")) };
-  } catch {
-    return empty();
+    text = fs.readFileSync(paths.stateFile, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return empty();
+    throw new Error(`Cannot read LogSeal state at ${paths.stateFile}; refusing to start with empty state.`, { cause: err });
   }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw new Error(`LogSeal state at ${paths.stateFile} is not valid JSON; preserve the file and restore it from backup.`, { cause: err });
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(`LogSeal state at ${paths.stateFile} is not a state object; refusing to replace it.`);
+  }
+
+  const loaded = { ...empty(), ...(parsed as Partial<AppState>) };
+  if (!Number.isSafeInteger(loaded.nextSeq) || loaded.nextSeq < 1 || !Array.isArray(loaded.seals) || !Array.isArray(loaded.alerts)) {
+    throw new Error(`LogSeal state at ${paths.stateFile} has invalid sequence, seals, or alerts; refusing to start with empty state.`);
+  }
+  if ((loaded.profileTarId !== null && typeof loaded.profileTarId !== "string") ||
+      (loaded.streamTarId !== null && typeof loaded.streamTarId !== "string") ||
+      (loaded.sources !== undefined && !Array.isArray(loaded.sources)) ||
+      (loaded.signals !== undefined && !Array.isArray(loaded.signals))) {
+    throw new Error(`LogSeal state at ${paths.stateFile} has invalid fields; refusing to start with empty state.`);
+  }
+  return loaded;
 }
 
 export function save(): void {
