@@ -653,6 +653,24 @@ function closeFindings() {
   $("findings-panel").hidden = true;
 }
 
+// Risk signals grouped by kind, so a repeated attack adds to a count instead
+// of making the alert card longer.
+const SIGNAL_LABELS = {
+  "login-after-brute-force": "Brute force succeeded",
+  "privileged-after-login": "Export or new account after",
+  "off-hours-login": "Login outside working hours",
+};
+function groupSignals(signals) {
+  const groups = new Map();
+  for (const sg of signals) {
+    const g = groups.get(sg.kind) ?? { label: SIGNAL_LABELS[sg.kind] ?? sg.kind, count: 0, latest: sg };
+    g.count += 1;
+    if (sg.seq > g.latest.seq) g.latest = sg;
+    groups.set(sg.kind, g);
+  }
+  return [...groups.values()];
+}
+
 function renderAlerts(alerts) {
   renderAlertSourceChart(alerts);
   const loose = lastSignals.slice(-2).reverse().map((sg) => `<div class="alert signal-card">
@@ -667,28 +685,50 @@ function renderAlerts(alerts) {
       const check = partnerChecks[a.id];
       const stateText = { pending: "Registering via BCBCTI…", registered: "Registered", failed: "Failed", disabled: "BCBCTI off" }[a.status];
       const kind = String(a.indicator.name).replace(/ source .*$/, "");
-      return `<div class="alert">
-        <div class="alert-head"><span class="sev ${a.severity === "critical" ? "critical" : "high"}">${a.severity === "critical" ? "Critical" : "High"}</span><span class="muted small">${time(a.createdAt)}, ${stateText.toLowerCase()}</span></div>
-        <h3>${esc(kind)}</h3>
-        <button class="alert-ip mono" data-ip="${esc(a.ip)}" title="Show only this IP in the security log">${esc(a.ip)}</button>
-        <dl class="kv">
-          <dt>Evidence</dt><dd>${plural(a.evidence.length, "sealed line")} (${a.evidence.map((e) => e.seq).join(", ")})</dd>
-          ${a.tarId ? `<dt>Alert TAR</dt><dd><a href="${safeHttpUrl(a.explorerUrl)}" target="_blank" rel="noopener">${esc(short(a.tarId.split(":").pop(), 10))}</a></dd>` : ""}
-        </dl>
-        ${a.signals?.length ? `<div class="signals"><div class="signals-h">Risk signals</div><ul>${a.signals.map((s) => `<li>${esc(s.text)}</li>`).join("")}</ul></div>` : ""}
-        <details class="stix"><summary>STIX 2.1 indicator</summary>
-          <dl class="kv stix-kv">
-            ${a.indicator.confidence !== undefined ? `<dt>Confidence</dt><dd>${esc(a.indicator.confidence)} / 100</dd>` : ""}
-            ${a.indicator.valid_until ? `<dt>Valid until</dt><dd>${esc(new Date(a.indicator.valid_until).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }))}</dd>` : ""}
-            ${a.indicator.external_references?.[0] ? `<dt>ATT&amp;CK</dt><dd><a href="${safeHttpUrl(a.indicator.external_references[0].url)}" target="_blank" rel="noopener">${esc(a.indicator.external_references[0].external_id)} Password Guessing</a></dd>` : ""}
-          </dl>
-          <pre>${esc(a.indicator.pattern)}</pre></details>
+      const intel = a.indicator;
+      const sevClass = a.severity === "critical" ? "critical" : "high";
+      const dateOf = (iso) => new Date(iso).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+      const groups = a.signals?.length ? groupSignals(a.signals) : [];
+      return `<article class="alert">
+        <header class="alert-top">
+          <div class="alert-id">
+            <div class="alert-title"><span class="sev ${sevClass}">${a.severity === "critical" ? "Critical" : "High"}</span><h3>${esc(kind)}</h3></div>
+            <button class="alert-ip mono" data-ip="${esc(a.ip)}" title="Show only this IP in the security log">${esc(a.ip)}</button>
+          </div>
+          <span class="muted small alert-when">${time(a.createdAt)} · ${esc(stateText)}</span>
+        </header>
+        <div class="alert-grid">
+          <section class="ag">
+            <div class="ag-h">Evidence</div>
+            <dl class="ag-kv">
+              <dt>Sealed lines</dt><dd>${a.evidence.length} <span class="muted">(${a.evidence.map((e) => e.seq).join(", ")})</span></dd>
+              ${a.tarId ? `<dt>Alert TAR</dt><dd><a class="mono" href="${safeHttpUrl(a.explorerUrl)}" target="_blank" rel="noopener">${esc(short(a.tarId.split(":").pop(), 10))}</a></dd>` : ""}
+            </dl>
+          </section>
+          <section class="ag">
+            <div class="ag-h">Risk signals</div>
+            ${groups.length
+              ? `<ul class="sig-list">${groups.map((g) => `<li><span>${esc(g.label)}</span><span class="muted">${g.count > 1 ? `${g.count}× · ` : ""}line ${g.latest.seq}</span></li>`).join("")}</ul>`
+              : `<p class="muted small ag-none">None beyond the failed logins.</p>`}
+          </section>
+          <section class="ag ag-intel">
+            <div class="ag-h">Threat intelligence</div>
+            <dl class="ag-kv">
+              ${intel.confidence !== undefined ? `<dt>Confidence</dt><dd>${esc(intel.confidence)} / 100</dd>` : ""}
+              ${intel.valid_until ? `<dt>Valid until</dt><dd>${esc(dateOf(intel.valid_until))}</dd>` : ""}
+              ${intel.external_references?.[0] ? `<dt>ATT&amp;CK</dt><dd><a href="${safeHttpUrl(intel.external_references[0].url)}" target="_blank" rel="noopener">${esc(intel.external_references[0].external_id)} Password Guessing</a></dd>` : ""}
+              <dt>Pattern</dt><dd class="mono ag-pattern">${esc(intel.pattern)}</dd>
+            </dl>
+          </section>
+        </div>
         ${a.error ? `<p class="flag">${esc(a.error)}</p>` : ""}
-        <button class="small primary" data-investigate="${esc(a.id)}">Investigate</button>
-        ${a.status === "registered" ? `<button class="small" data-partner="${esc(a.id)}">Verify as partner</button>` : ""}
-        ${a.evidencePackage ? `<a class="small" style="margin-left:10px" href="/api/alerts/${encodeURIComponent(a.id)}/evidence" download>Download evidence package</a>` : ""}
+        <footer class="alert-actions">
+          <button class="small primary" data-investigate="${esc(a.id)}">Investigate</button>
+          ${a.status === "registered" ? `<button class="small" data-partner="${esc(a.id)}">Verify as partner</button>` : ""}
+          ${a.evidencePackage ? `<a class="button-link small" href="/api/alerts/${encodeURIComponent(a.id)}/evidence" download>Download evidence package</a>` : ""}
+        </footer>
         ${check ? renderPartnerCheck(check) : ""}
-      </div>`;
+      </article>`;
     })
     .join("") + loose;
 }
