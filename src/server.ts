@@ -17,8 +17,10 @@ import { normalizeEvent } from "./normalize.js";
 import { addSource, cleanSourceName, listSources, registerConfiguredSources, resetSourceCounts, SOURCE_TYPES, type SourceType } from "./sources.js";
 import { checkNow, lastCleanCheck, latestReport, nextCheckAt, resetMonitor, startMonitor } from "./monitor.js";
 import { forgeRecords, hideTracks, runAttack, startTraffic, stopTraffic, trafficRunning } from "./simulate.js";
-import { resetStream, save, state } from "./state.js";
+import { recoverNextSequence, resetStream, save, state } from "./state.js";
 import { checkLineProof, proofFor } from "./verifier.js";
+
+recoverNextSequence();
 
 const app = express();
 app.use(express.json());

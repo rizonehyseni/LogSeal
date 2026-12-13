@@ -132,6 +132,35 @@ export function save(): void {
   }
 }
 
+/** Recover sequence allocation from the append-only log after a crash. */
+export function recoverNextSequence(): void {
+  let text: string;
+  try {
+    text = fs.readFileSync(paths.logFile, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw new Error(`Cannot inspect the log at ${paths.logFile} to recover its sequence; refusing to start.`, { cause: err });
+  }
+
+  let highest = 0;
+  for (const line of text.split("\n")) {
+    try {
+      const entry = JSON.parse(line) as { seq?: unknown };
+      if (Number.isSafeInteger(entry?.seq) && Number(entry.seq) > highest) highest = Number(entry.seq);
+    } catch {
+      // Keep unreadable lines available to the verifier; use readable entries
+      // only to choose a sequence that will not overwrite an existing one.
+    }
+  }
+  if (highest >= Number.MAX_SAFE_INTEGER) throw new Error("Log sequence is outside the safe integer range; refusing to append.");
+  const recovered = highest + 1;
+  if (state.nextSeq < recovered) {
+    console.warn(`Recovered next log sequence as ${recovered} from the persisted log.`);
+    state.nextSeq = recovered;
+    save();
+  }
+}
+
 /** Starts a new stream: keeps the profile TAR, forgets logs, seals and alerts. */
 export function resetStream(): void {
   state = { ...empty(), profileTarId: state.profileTarId, sources: state.sources }; // sources are setup, not log data
