@@ -368,3 +368,4 @@ td, th { border-bottom-color: #131313; }
 .control-bar { border-top: 0; }
 #log-filter { border-color: #1c1c1c; }
 .timeline .axis { stroke: #1c1c1c; }
+.chip.ok::before { display: none; }
