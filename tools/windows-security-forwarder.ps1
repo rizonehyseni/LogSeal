@@ -95,6 +95,21 @@ if (-not [System.IO.File]::Exists($cursorPath)) {
 
 $headers = @{}
 if (-not [string]::IsNullOrWhiteSpace($Token)) { $headers.Authorization = "Bearer $Token" }
+$parsedEndpoint = [Uri]$Endpoint
+if (-not $parsedEndpoint.IsAbsoluteUri -or @("http", "https") -notcontains $parsedEndpoint.Scheme) {
+  throw "Invalid endpoint '$Endpoint'. Use a URL beginning with http:// or https:// (no backslash before ://)."
+}
+$origin = "{0}://{1}:{2}" -f $parsedEndpoint.Scheme, $parsedEndpoint.Host, $parsedEndpoint.Port
+try {
+  $sourceHealth = Invoke-RestMethod -Uri "$origin/api/sources" -Method Get -ErrorAction Stop
+  if ($null -eq $sourceHealth.PSObject.Properties["sources"]) {
+    Write-Warning "The server at $origin responded, but does not look like a LogSeal server. Events will remain queued."
+  } else {
+    Write-Host "Connected to LogSeal at $origin."
+  }
+} catch {
+  Write-Warning "Cannot check LogSeal at $origin yet. Events will be queued and delivery will retry. $($_.Exception.Message)"
+}
 $retryDelay = 1
 $nextRetry = [DateTime]::MinValue
 Write-Host "Forwarding Windows Security login events to $Endpoint. Spool: $SpoolDirectory. Press Ctrl+C to stop."
@@ -139,6 +154,7 @@ while ($true) {
     $batch = @($queue | Select-Object -First $BatchSize)
     $body = ConvertTo-Json -InputObject @{ events = $batch } -Depth 8 -Compress
     $response = $null
+    $httpBody = ""
     try {
       $request = @{ Uri = $Endpoint; Method = "Post"; ContentType = "application/json"; Headers = $headers; Body = $body; ErrorAction = "Stop" }
       $response = Invoke-RestMethod @request
@@ -146,10 +162,14 @@ while ($true) {
       $httpResponse = $_.Exception.Response
       if ($httpResponse -and $httpResponse.GetResponseStream()) {
         $reader = New-Object System.IO.StreamReader($httpResponse.GetResponseStream())
-        try { $response = ConvertFrom-Json -InputObject $reader.ReadToEnd() -ErrorAction SilentlyContinue } finally { $reader.Dispose() }
+        try {
+          $httpBody = $reader.ReadToEnd()
+          try { $response = ConvertFrom-Json -InputObject $httpBody -ErrorAction Stop } catch { $response = $null }
+        } finally { $reader.Dispose() }
       }
       if (-not $response -or $null -eq $response.rejected) {
-        Write-Warning "LogSeal delivery failed; keeping the queue and retrying in $retryDelay s. $($_.Exception.Message)"
+        $serverDetail = if ($httpBody) { " Server response: $($httpBody.Substring(0, [Math]::Min(400, $httpBody.Length)))" } else { "" }
+        Write-Warning "LogSeal delivery failed; keeping the queue and retrying in $retryDelay s. $($_.Exception.Message)$serverDetail"
         $nextRetry = [DateTime]::UtcNow.AddSeconds($retryDelay)
         $retryDelay = [Math]::Min(60, $retryDelay * 2)
         Start-Sleep -Seconds $PollSeconds
