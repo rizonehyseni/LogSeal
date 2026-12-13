@@ -250,8 +250,8 @@ th { font-size: 12px; letter-spacing: 0.02em; }
 .integrity .stat .l { font-weight: 700; font-size: 13px; }
 
 /* Calmer demo bar: attacker actions as red outlines */
-.demo-bar button.danger { background: transparent; color: #ff7b72; border-color: rgba(248, 81, 73, 0.45); }
-.demo-bar button.danger:hover { background: rgba(248, 81, 73, 0.12); border-color: rgba(248, 81, 73, 0.7); }
+.control-bar button.danger { background: transparent; color: #ff7b72; border-color: rgba(248, 81, 73, 0.45); }
+.control-bar button.danger:hover { background: rgba(248, 81, 73, 0.12); border-color: rgba(248, 81, 73, 0.7); }
 
 /* Alert card */
 .alert-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
@@ -291,3 +291,14 @@ button.outline-bad:hover { background: rgba(248, 81, 73, 0.12); border-color: rg
 .drawer.wide { width: min(680px, 100vw); }
 .notice.clickable { cursor: pointer; }
 .notice.clickable:hover { border-color: #ff7b72; }
+
+/* The side column never grows taller than the main column: the security log
+   sets the height, and the alert list scrolls inside its panel. */
+@media (min-width: 1101px) {
+  .side { contain: size; }
+  .side > .panel { flex: none; }
+  .side > .alerts-panel { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .alerts-panel .alerts { flex: 1 1 0; min-height: 0; overflow: auto; padding-right: 4px; }
+}
+/* Room under the page so the fixed control bar never covers the last rows */
+body.with-control-bar { padding-bottom: 64px; }
