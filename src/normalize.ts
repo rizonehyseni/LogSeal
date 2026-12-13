@@ -85,11 +85,13 @@ export function normalizeEvent(raw: unknown, source = "siem", now = Date.now()):
   const late = Number.isFinite(eventTime) && now - eventTime > LATE_MS;
   const detail = [`via ${clean(source, 30)}`, time ? `event time ${clean(time, 40)}` : "", late ? "late" : "", message ? clean(message, 200) : ""].filter(Boolean).join(", ");
   const id = pick(r, FIELDS.id);
-  const key = id
-    ? `${source}:id:${id}`
+  const identity = id
+    ? `id\0${id}`
     : time
-      ? `${source}:fp:${createHash("sha256").update(JSON.stringify([name, user, pick(r, FIELDS.ip) ?? "", time, message ?? "", pick(r, FIELDS.outcome) ?? "", r.ResultType ?? ""])).digest("hex")}`
+      ? `fp\0${createHash("sha256").update(JSON.stringify([name, user, pick(r, FIELDS.ip) ?? "", time, message ?? "", pick(r, FIELDS.outcome) ?? "", r.ResultType ?? ""])).digest("hex")}`
       : null;
+  // Persist only a digest, not a vendor event id or other source identifier.
+  const key = identity ? createHash("sha256").update(source).update("\0").update(identity).digest("hex") : null;
 
   return {
     key,

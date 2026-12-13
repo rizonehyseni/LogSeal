@@ -9,12 +9,12 @@ import { touchSource, type SourceType } from "./sources.js";
  */
 export function recordEvent(
   fields: Omit<LogEntry, "seq" | "ts" | "nonce">,
-  opts: { detect?: boolean; source?: { name: string; type?: SourceType } } = {},
+  opts: { detect?: boolean; source?: { name: string; type?: SourceType }; deliveryKey?: string | null } = {},
 ): LogEntry | null {
   // The demo's stop-logging control models the whole agent being stopped. Drop
   // events from in-flight attacks or a configured SSH source while it is off.
   if (sealingPaused()) return null;
-  const entry = append(fields);
+  const entry = append({ ...fields, ...(opts.deliveryKey ? { deliveryKey: opts.deliveryKey } : {}) });
   if (opts.source) touchSource(opts.source.name, opts.source.type);
   // Late events (e.g. a backlog re-sent after an outage) are sealed, but not run
   // through live detection: they would look like an attack happening now.

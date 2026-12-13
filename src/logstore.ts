@@ -12,6 +12,9 @@ export interface LogEntry {
   user: string;
   ip: string;
   detail?: string;
+  // Hash of the source-scoped delivery id/fingerprint. Keeping it on the
+  // durable line lets the ingest endpoint recognise retries after a restart.
+  deliveryKey?: string;
   // Random salt: a sealed fingerprint reveals nothing about the line, even for
   // predictable log content.
   nonce: string;
@@ -26,7 +29,19 @@ export function append(fields: Omit<LogEntry, "seq" | "ts" | "nonce">): LogEntry
   const entry: LogEntry = { seq: state.nextSeq, ts: new Date().toISOString(), ...fields, nonce: nonce() };
   state.nextSeq += 1;
   fs.mkdirSync(path.dirname(paths.logFile), { recursive: true });
-  fs.appendFileSync(paths.logFile, JSON.stringify(entry) + "\n");
+  const line = Buffer.from(JSON.stringify(entry) + "\n", "utf8");
+  const fd = fs.openSync(paths.logFile, "a");
+  try {
+    let offset = 0;
+    while (offset < line.length) {
+      const written = fs.writeSync(fd, line, offset, line.length - offset);
+      if (written === 0) throw new Error("Could not finish writing the log entry.");
+      offset += written;
+    }
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
   save();
   return entry;
 }

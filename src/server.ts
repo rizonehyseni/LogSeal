@@ -86,8 +86,13 @@ app.get("/api/alerts", (_req, res) => {
 const loopback = ["127.0.0.1", "::1", "localhost"].includes(config.host);
 // Events already received, by delivery key: a SIEM that resends an event gets
 // the line it already has. Bounded; the oldest keys are forgotten first.
-const delivered = new Map<string, number>();
 const DELIVERED_MAX = 50_000;
+const delivered = new Map<string, number>(
+  readAll()
+    .filter((entry) => typeof entry.deliveryKey === "string" && entry.deliveryKey.length > 0)
+    .slice(-DELIVERED_MAX)
+    .map((entry) => [entry.deliveryKey!, entry.seq]),
+);
 function ingestAllowed(req: Request): boolean {
   if (!config.ingestToken) return loopback;
   const given = Buffer.from((req.get("authorization") ?? "").replace(/^Bearer\s+/i, ""));
@@ -113,7 +118,7 @@ app.post("/api/ingest", (req, res) => {
     if ("error" in n) return void rejected.push({ index, error: n.error });
     const seen = n.key ? delivered.get(n.key) : undefined;
     if (seen !== undefined) return void duplicates.push({ index, seq: seen });
-    const entry = recordEvent(n.entry, { detect: !n.late, source: { name: source } });
+    const entry = recordEvent(n.entry, { detect: !n.late, source: { name: source }, deliveryKey: n.key });
     if (!entry) return void rejected.push({ index, error: "logging is stopped" });
     if (n.key) {
       delivered.set(n.key, entry.seq);
