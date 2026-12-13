@@ -470,7 +470,9 @@ window.addEventListener("resize", () => renderTimeline());
 
 async function refresh() {
   try {
-    const [logs, seals, alerts, latest] = await Promise.all([api("/logs"), api("/seals"), api("/alerts"), api("/verify/latest")]);
+    const [logs, seals, alerts, latest] = await Promise.all([api("/logs"), api("/seals"), api("/alerts"),
+      // Optional: a failed check result must not stop the log from updating.
+      api("/verify/latest").catch(() => ({ report: null }))]);
     if (latest.report && (!report || latest.report.checkedAt > report.checkedAt)) setReport(latest.report, true);
     alertIps = new Set(alerts.map((a) => a.ip));
     const versions = seals.map((x) => x.version);
