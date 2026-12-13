@@ -591,3 +591,10 @@ body, .top, .grid, .integrity, .control-bar, .page-view { transition: margin-lef
 .alerts-table { max-height: 320px; min-height: 0; }
 .alerts-table tr.jump { cursor: pointer; }
 #page-alerts > .chart-panel { margin-bottom: 16px; }
+/* Risk signals: neutral like the other cards, no orange */
+.signals { background: #161616; }
+.signals-h { color: var(--text); }
+.signals ul { color: var(--muted); }
+.tag.warn { color: var(--muted); border-color: #333; }
+.ev-signal .dot { background: var(--text); }
+.ev-signal strong { color: var(--text); }
