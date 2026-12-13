@@ -120,7 +120,7 @@ Where to take events from matters. LogSeal protects what it receives: events for
 
 #### Windows Security log forwarder
 
-On Windows, run the included forwarder from an elevated PowerShell window. It follows new Security log events 4624 and 4625, keeps a disk-backed queue and cursor under `%ProgramData%\LogSeal\forwarder`, and retries delivery when LogSeal is temporarily unreachable. The first run also queues login events from the last 10 minutes; older events are treated as late and do not contribute to live brute-force detection.
+On Windows, run the included forwarder from an elevated PowerShell window. It follows new Security log events 4624 and 4625, keeps a disk-backed queue and cursor under `%ProgramData%\LogSeal\forwarder`, and retries delivery when LogSeal is temporarily unreachable. The first run also queues login events from the last 10 minutes; older events are treated as late and do not contribute to live brute-force detection. If a Windows event has no remote IP, the forwarder records the computer's local IP and marks it as **host IP** in the log. Host-IP fallbacks are not used for attacker alerts or the Top sources chart.
 
 ```powershell
 powershell.exe -ExecutionPolicy Bypass -File .\tools\windows-security-forwarder.ps1 -Endpoint "http://127.0.0.1:3001/api/ingest?source=windows-security"
@@ -130,7 +130,7 @@ Use port 3000 if that is where LogSeal is listening. If `INGEST_TOKEN` is set, t
 
 #### Sending events from an application
 
-Any application that can make an HTTP request can send security events. Use a stable, unique event ID so retries are deduplicated, and send only the fields you need for detection; never send passwords, tokens, or full request bodies.
+Any server-side application that can make an HTTP request can send security events. Call the endpoint when the app records a security-relevant action, such as an authentication result, account change or privileged operation. Use a stable, unique event ID so retries are deduplicated, and send the actual client IP; never send passwords, tokens, or full request bodies.
 
 ```js
 await fetch("http://127.0.0.1:3000/api/ingest?source=my-app", {
@@ -146,6 +146,8 @@ await fetch("http://127.0.0.1:3000/api/ingest?source=my-app", {
   }),
 });
 ```
+
+In an Express app, `clientIp` can come from `req.ip` when the app is directly exposed, or from a proxy-aware `req.ip` after configuring only your trusted reverse proxy. Do not trust arbitrary `X-Forwarded-For` values from the public request. Common IP aliases such as `remoteAddress`, `client.address`, `source.address`, `source.ip`, and `IpAddress` are also normalized.
 
 For an app on another machine, configure `INGEST_TOKEN`, bind LogSeal to a reachable interface, and protect the connection with HTTPS. The app should enqueue the event durably and retry if LogSeal is unavailable; do not silently drop logging errors or block a user login request indefinitely. Check `/api/sources` for accepted-source health and sealing backlog.
 
