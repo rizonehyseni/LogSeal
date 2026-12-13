@@ -670,3 +670,19 @@ tr.attacker td.mono { color: var(--text); }
 /* Alerts page: no inner card box; sections are outlined, not filled */
 #alerts-page-host .alert { background: none; border: 0; box-shadow: none; padding: 4px 0 0; }
 #alerts-page-host .ag { background: none; border: 1px solid #262626; }
+
+/* Overview column: same look as the Alerts page, no inner card box */
+.side article.alert { background: none; border: 0; box-shadow: none; padding: 4px 0 0; }
+.side article.alert .ag { background: none; border: 1px solid #262626; }
+.side article.alert .alert-grid { gap: 12px; }
+
+/* Alerts page: more air between header, sections and actions */
+#alerts-page-host .alert-top { margin-bottom: 24px; }
+#alerts-page-host .alert-top .alert-ip { margin-top: 10px; font-size: 22px; }
+#alerts-page-host .alert-grid { gap: 16px; }
+#alerts-page-host .ag { padding: 16px 18px; min-height: 150px; }
+#alerts-page-host .ag-h { margin-bottom: 14px; }
+#alerts-page-host .ag-kv { row-gap: 12px; }
+#alerts-page-host .sig-list li { padding: 9px 0; }
+#alerts-page-host .alert-actions { margin-top: 24px; }
+#alerts-page-host .alerts > article.alert + article.alert { margin-top: 32px; padding-top: 32px; border-top: 1px solid #222; }
