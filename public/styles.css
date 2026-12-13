@@ -358,3 +358,13 @@ button.ip-link, button.ip-link:hover, button.alert-ip, button.alert-ip:hover {
   background: none; border: 0; box-shadow: none; height: auto; padding: 0; border-radius: 0;
 }
 button.ip-link:focus-visible, button.alert-ip:focus-visible { box-shadow: 0 0 0 2px var(--brand); border-radius: 3px; }
+
+/* No light outlines: panels stand out from the black page by their fill,
+   cards inside them by a slightly lighter one */
+.panel, .drawer { border-color: transparent; }
+.top { border-bottom-color: transparent; }
+td, th { border-bottom-color: #131313; }
+.seals li, .alert { border-color: transparent; background: #111111; }
+.control-bar { border-top: 0; }
+#log-filter { border-color: #1c1c1c; }
+.timeline .axis { stroke: #1c1c1c; }
