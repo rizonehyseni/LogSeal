@@ -623,3 +623,13 @@ tr.attacker td.mono { color: var(--text); }
 @media (min-width: 1101px) {
   .grid { grid-template-columns: minmax(0, 1fr) clamp(420px, 30vw, 560px); }
 }
+
+/* Security log: suspicious and tampered lines stand out.
+   Attacker lines: neutral bar. Changed or deleted lines: red bar wins. */
+#log-rows tr.attacker td { background: rgba(255, 255, 255, 0.05); }
+#log-rows tr.attacker td:first-child { box-shadow: inset 3px 0 0 #8a8a8a; }
+#log-rows tr.modified td, #log-rows tr.deleted td { background: rgba(248, 81, 73, 0.15); }
+#log-rows tr.modified td:first-child, #log-rows tr.deleted td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+#log-rows tr.modified td:nth-child(3) { font-weight: 600; }
+#log-rows tr.deleted td { color: #ff7b72; font-style: normal; font-weight: 600; }
+.flag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; border: 1px solid rgba(248, 81, 73, 0.55); background: rgba(248, 81, 73, 0.12); color: #ff7b72; font-size: 11px; font-weight: 600; line-height: 18px; }
