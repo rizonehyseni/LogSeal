@@ -27,7 +27,7 @@ The first `docker compose up` downloads the images, which takes a few minutes. T
 
 ## Demo in five steps
 
-1. **Start traffic.** Simulated staff activity is written to `data/logs/auth.log`. Every 8 lines, or every 30 seconds if fewer arrive, are sealed as a new version of the stream's TAR.
+1. **Start traffic.** Simulated staff activity is written to `data/logs/auth.log`. Every 8 lines, or after 30 seconds of silence, LogSeal anchors a batch or an empty heartbeat as a new version of the stream's TAR. Verification reports a gap after two missed intervals. Gap times use the app clock, so they are tamper-evident records rather than trusted timestamps.
 2. **Simulate attack.** Failed logins on the admin account from one IP, a successful login, a data export and a new owner account. After 5 failures LogSeal seals the evidence and sends a STIX indicator to BCBCTI. Click **Verify as partner** on the alert.
 3. **Verify against blockchain.** Every batch is checked against its on-chain checksum. All green. Verification only reads: lines not sealed yet are listed as unchecked, never sealed by the check.
 4. **Edit the log file.** The attacker comes back later and makes the successful login look internal and deletes the account creation. (The demo seals any pending lines first, as if the next seal had already happened.) Verify again: LogSeal names the exact lines. It also reports lines that were inserted, moved out of order, or damaged so they no longer parse.
@@ -117,6 +117,7 @@ All settings are environment variables with working defaults for the local stack
 | `BRUTE_FORCE_THRESHOLD` | `5` | Failed logins from one IP that raise an alert |
 | `BRUTE_FORCE_WINDOW_SECONDS` | `60` | Window for the rule above |
 | `REGISTRY_DATA_DIR` | `data/registry` | Registry data folder, used only by the "Rewrite stored records" demo |
+
 
 ### Running on the Etherlink Shadownet testnet
 
