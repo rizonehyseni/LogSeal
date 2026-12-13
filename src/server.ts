@@ -9,7 +9,7 @@ import { chainId, explorerAddressUrl, onChainVersionCount } from "./chain.js";
 import { config } from "./config.js";
 import { clear, leafOf, readAll } from "./logstore.js";
 import { registry } from "./registry.js";
-import { ensureProfile, lastSealedSeq, sealIfDue, sealingPaused, sealPending, setSealingPaused } from "./sealer.js";
+import { ensureProfile, lastSealedSeq, sealIfDue, sealingHealth, sealingPaused, sealPending, setSealingPaused } from "./sealer.js";
 import { startIngest } from "./ingest.js";
 import { auditHtml, buildAudit } from "./audit.js";
 import { recordEvent } from "./events.js";
@@ -132,7 +132,22 @@ app.post("/api/ingest", (req, res) => {
 });
 
 // Log sources: each source, its type, status and last event.
-app.get("/api/sources", (_req, res) => res.json({ sources: listSources(trafficRunning()), ingestTokenRequired: Boolean(config.ingestToken) }));
+app.get("/api/sources", (_req, res) => {
+  const entries = readAll();
+  const pendingEvents = entries.reduce((count, entry) => count + (entry.seq > lastSealedSeq() ? 1 : 0), 0);
+  const sealing = sealingHealth();
+  res.json({
+    sources: listSources(trafficRunning()),
+    ingestTokenRequired: Boolean(config.ingestToken),
+    health: {
+      pendingEvents,
+      lastReceivedAt: entries.at(-1)?.ts ?? null,
+      lastSealAt: state.seals.at(-1)?.sealedAt ?? null,
+      sealStatus: sealing.consecutiveSealFailures ? (sealing.retryInMs ? "retrying" : "degraded") : "healthy",
+      ...sealing,
+    },
+  });
+});
 // Adds a source from the dashboard's wizard; it waits for its first event.
 app.post("/api/sources", (req, res) => {
   const name = cleanSourceName(String(req.body?.name ?? ""));
