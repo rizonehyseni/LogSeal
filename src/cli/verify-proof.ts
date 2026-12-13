@@ -22,4 +22,5 @@ console.log(`Batch checksum       ${r.batchChecksum}`);
 console.log(`On-chain checksum    ${r.chainChecksum}\n`);
 console.log(`${r.lineMatches ? "OK  " : "FAIL"} line matches its sealed fingerprint`);
 console.log(`${r.batchMatchesChain ? "OK  " : "FAIL"} batch record matches the checksum in the TAR contract`);
-process.exit(r.lineMatches && r.batchMatchesChain ? 0 : 1);
+console.log(`${r.rightNetwork ? "OK  " : "FAIL"} RPC is on chain ${r.actualChainId}; TAR names chain ${r.expectedChainId}`);
+process.exit(r.lineMatches && r.batchMatchesChain && r.rightNetwork ? 0 : 1);
