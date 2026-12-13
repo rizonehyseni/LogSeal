@@ -2,6 +2,7 @@ import { observe } from "./alerts.js";
 import { append, type LogEntry } from "./logstore.js";
 import { sealingPaused, sealPending } from "./sealer.js";
 import { touchSource, type SourceType } from "./sources.js";
+import { save } from "./state.js";
 
 /**
  * The single entry point for new log events, from the simulator or a real log
@@ -14,8 +15,9 @@ export function recordEvent(
   // The demo's stop-logging control models the whole agent being stopped. Drop
   // events from in-flight attacks or a configured SSH source while it is off.
   if (sealingPaused()) return null;
-  const entry = append({ ...fields, ...(opts.deliveryKey ? { deliveryKey: opts.deliveryKey } : {}) });
+  const entry = append({ ...fields, ...(opts.deliveryKey ? { deliveryKey: opts.deliveryKey } : {}) }, false);
   if (opts.source) touchSource(opts.source.name, opts.source.type);
+  save();
   // Late events (e.g. a backlog re-sent after an outage) are sealed, but not run
   // through live detection: they would look like an attack happening now.
   if (opts.detect !== false) observe(entry);

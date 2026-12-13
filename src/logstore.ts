@@ -25,7 +25,7 @@ export function leafOf(entry: LogEntry): string {
   return sha256Hex(jcs(entry));
 }
 
-export function append(fields: Omit<LogEntry, "seq" | "ts" | "nonce">): LogEntry {
+export function append(fields: Omit<LogEntry, "seq" | "ts" | "nonce">, persistState = true): LogEntry {
   const entry: LogEntry = { seq: state.nextSeq, ts: new Date().toISOString(), ...fields, nonce: nonce() };
   state.nextSeq += 1;
   fs.mkdirSync(path.dirname(paths.logFile), { recursive: true });
@@ -42,7 +42,7 @@ export function append(fields: Omit<LogEntry, "seq" | "ts" | "nonce">): LogEntry
   } finally {
     fs.closeSync(fd);
   }
-  save();
+  if (persistState) save();
   return entry;
 }
 
