@@ -169,7 +169,7 @@ async function handle(file) {
     const ok = r.lineMatches && r.batchMatchesChain && r.rightNetwork;
     const li = (pass, text) => `<li class="${pass ? "" : "fail"}">${text}</li>`;
     out.innerHTML = `
-      <div class="verdict ${ok ? "ok" : "bad"}">${ok ? '<img class="wm" src="logo.svg" alt="">' : ""}${ok
+      <div class="verdict ${ok ? "ok" : "bad"}">${ok ? '<img class="wm" src="favicon.svg" alt="">' : ""}${ok
         ? `Line ${proof.entry.seq} is genuine and was sealed in batch ${proof.version}.`
         : `This proof does not check out.`}</div>
       <ul class="checks">
@@ -196,7 +196,7 @@ async function handle(file) {
 function showPackage(pkg, r) {
   const li = (pass, text) => `<li class="${pass ? "" : "fail"}">${text}</li>`;
   document.getElementById("result").innerHTML = `
-    <div class="verdict ${r.ok ? "ok" : "bad"}">${r.ok ? '<img class="wm" src="logo.svg" alt="">' : ""}${r.ok
+    <div class="verdict ${r.ok ? "ok" : "bad"}">${r.ok ? '<img class="wm" src="favicon.svg" alt="">' : ""}${r.ok
       ? `The evidence for “${esc(pkg.alert.indicator.name)}” checks out.`
       : "This evidence package does not check out."}</div>
     <ul class="checks">
