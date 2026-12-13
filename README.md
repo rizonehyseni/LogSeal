@@ -28,7 +28,7 @@ npm start
 
 Open http://localhost:3000.
 
-The first `docker compose up` downloads the images, which takes a few minutes. The stack uses ports 8081 (BCBCTI), 6060 (Registry API), 8546 (local chain) and 5101 (explorer), so it can run alongside another Compellio stack.
+The first `docker compose up` downloads the images, which takes a few minutes. The stack uses the ports from Compellio's guide: 8080 (BCBCTI), 6060 (Registry API), 8545 (local chain) and 5100 (explorer). If one of them is taken on your machine, change the left-hand port in `docker-compose.yml` and set `CHAIN_RPC`, `BCBCTI_URL` or `EXPLORER_URL` to match.
 
 ## Demo in six steps
 
@@ -137,9 +137,9 @@ All settings are environment variables with working defaults for the local stack
 | `HOST` | `127.0.0.1` | Interface to listen on. Only this machine can reach the dashboard unless you change it |
 | `DEMO_CONTROLS` | `true` | Set to `false` to remove the traffic, attack, tamper and reset controls |
 | `REGISTRY_URL` | `http://127.0.0.1:6060` | Compellio Registry API |
-| `CHAIN_RPC` | `http://127.0.0.1:8546` | Chain the Registry writes to, read directly by the verifier |
-| `EXPLORER_URL` | `http://127.0.0.1:5101` | Block explorer for contract links |
-| `BCBCTI_URL` | `http://127.0.0.1:8081/api` | BCBCTI TAXII server |
+| `CHAIN_RPC` | `http://127.0.0.1:8545` | Chain the Registry writes to, read directly by the verifier |
+| `EXPLORER_URL` | `http://127.0.0.1:5100` | Block explorer for contract links |
+| `BCBCTI_URL` | `http://127.0.0.1:8080/api` | BCBCTI TAXII server |
 | `BCBCTI_ENABLED` | `true` | Set to `false` to run without BCBCTI |
 | `BATCH_SIZE` | `8` | Log lines per sealed batch |
 | `SEAL_INTERVAL_SECONDS` | `30` | Also seal a partial batch once its oldest line is this old, and seal an empty heartbeat when nothing was logged for this long. `0` turns both off |
