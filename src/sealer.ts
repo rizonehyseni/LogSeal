@@ -16,6 +16,7 @@ const PROFILE = {
     firstSeq: { "@id": "logseal:firstSeq", "@type": "xsd:integer" },
     lastSeq: { "@id": "logseal:lastSeq", "@type": "xsd:integer" },
     count: { "@id": "logseal:count", "@type": "xsd:integer" },
+    heartbeat: { "@id": "logseal:heartbeat", "@type": "xsd:boolean" },
     leafAlgorithm: { "@id": "logseal:leafAlgorithm", "@type": "xsd:string" },
     seqs: { "@id": "logseal:seqs", "@container": "@list" },
     leaves: { "@id": "logseal:leaves", "@container": "@list" },
@@ -43,13 +44,23 @@ export function lastSealedSeq(): number {
  */
 export async function sealIfDue(now = Date.now()): Promise<void> {
   if (config.sealIntervalMs <= 0) return;
-  const oldest = readAll()
-    .filter((e) => e.seq > lastSealedSeq())
+  const unsealed = readAll().filter((e) => e.seq > lastSealedSeq());
+  const oldest = unsealed
     .reduce<number | null>((min, e) => {
       const t = Date.parse(e.ts);
       return min === null || t < min ? t : min;
     }, null);
-  if (oldest !== null && now - oldest >= config.sealIntervalMs) await sealPending(true);
+  if (oldest !== null && now - oldest >= config.sealIntervalMs) {
+    await sealPending(true);
+    return;
+  }
+  if (unsealed.length || now - Date.parse(state.seals.at(-1)?.sealedAt ?? new Date(now).toISOString()) < config.sealIntervalMs) return;
+  if (sealing) {
+    await sealing;
+    return sealIfDue(now);
+  }
+  sealing = sealBatch([], true).finally(() => { sealing = null; });
+  await sealing;
 }
 
 let sealing: Promise<SealRecord | null> | null = null;
@@ -77,7 +88,7 @@ async function run(force: boolean): Promise<SealRecord | null> {
   }
 }
 
-async function sealBatch(entries: ReturnType<typeof readAll>): Promise<SealRecord> {
+async function sealBatch(entries: ReturnType<typeof readAll>, heartbeat = false): Promise<SealRecord> {
   const profileTarId = await ensureProfile();
   const previous = state.seals.at(-1) ?? null;
   const payload: SealPayload = {
@@ -85,9 +96,10 @@ async function sealBatch(entries: ReturnType<typeof readAll>): Promise<SealRecor
     "@type": "SealedLogBatch",
     stream: config.streamName,
     batch: (previous?.version ?? 0) + 1,
-    firstSeq: entries[0].seq,
-    lastSeq: entries.at(-1)!.seq,
+    firstSeq: entries[0]?.seq ?? lastSealedSeq(),
+    lastSeq: entries.at(-1)?.seq ?? lastSealedSeq(),
     count: entries.length,
+    ...(heartbeat ? { heartbeat: true } : {}),
     leafAlgorithm: "sha256-jcs",
     // Sequence numbers are stored, not assumed consecutive: a line lost before
     // sealing must not shift the fingerprints of the lines after it.
@@ -109,6 +121,7 @@ async function sealBatch(entries: ReturnType<typeof readAll>): Promise<SealRecor
     firstSeq: payload.firstSeq,
     lastSeq: payload.lastSeq,
     count: payload.count,
+    ...(heartbeat ? { heartbeat: true } : {}),
     checksum: tar.checksum,
     sealedAt: payload.sealedAt,
     payload,
