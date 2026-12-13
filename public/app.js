@@ -30,7 +30,7 @@ const ago = (iso) => {
 let status = null;
 let report = null; // last verification result
 let selectedSeq = null;
-let ipFilter = null; // show only this IP's lines in the security log
+let filterQuery = ""; // log filter, e.g. "ip=10.* user=arta*"
 let currentLogEntries = [];
 let seenFindings = null;
 let flash = { seq: null, until: 0 }; // line highlighted after a jump from a finding // finding keys already shown, to announce new ones once
@@ -98,6 +98,26 @@ function lineResults() {
   return map;
 }
 
+// Log filter: field=pattern conditions separated by spaces, * as a wildcard.
+// A bare pattern matches the IP. event= matches the raw name or the label shown.
+const FILTER_FIELDS = new Set(["ip", "user", "event", "outcome", "detail"]);
+function parseLogFilter(query) {
+  const terms = [];
+  for (const token of query.trim().split(/\s+/).filter(Boolean)) {
+    const split = token.indexOf("=");
+    const field = (split < 0 ? "ip" : token.slice(0, split)).toLowerCase();
+    const pattern = split < 0 ? token : token.slice(split + 1);
+    if (!FILTER_FIELDS.has(field) || !pattern) {
+      return { terms: [], error: "Use ip=10.* or user=arta*. Separate conditions with spaces." };
+    }
+    const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+    terms.push({ field, matcher: new RegExp(`^${escaped}$`, "i") });
+  }
+  return { terms, error: "" };
+}
+const fieldValues = (row, field) =>
+  field === "event" ? [row.event, eventLabel(row.event, row.outcome)] : [String(row[field] ?? "")];
+
 function renderLogs(logs) {
   const results = lineResults();
   const deletedSeqs = new Set(
@@ -111,15 +131,19 @@ function renderLogs(logs) {
   });
   // Lines the verifier says were sealed but are no longer in the file.
   for (const seq of deletedSeqs) if (!present.has(seq)) rows.push({ seq, deleted: true });
-  const shown = (r) => !ipFilter || r.ip === ipFilter;
-  const logRows = rows.filter((r) => !r.deleted && shown(r)).slice(-300).reverse();
-  const deletedRows = ipFilter ? [] : rows.filter((r) => r.deleted).sort((a, b) => b.seq - a.seq);
+  const filter = parseLogFilter(filterQuery);
+  const active = Boolean(filterQuery.trim());
+  const matches = (r) => !filter.error && filter.terms.every(({ field, matcher }) => fieldValues(r, field).some((v) => matcher.test(v)));
+  const logRows = rows.filter((r) => !r.deleted && matches(r)).slice(-300).reverse();
+  const deletedRows = active ? [] : rows.filter((r) => r.deleted).sort((a, b) => b.seq - a.seq);
 
-  $("log-count").innerHTML = ipFilter
-    ? `<button class="filter-chip" id="clear-filter" title="Show all lines"><span class="mono">${esc(ipFilter)}</span> ${plural(logRows.length, "line")} <span aria-hidden="true">×</span></button>`
-    : `${logs.length} lines`;
+  $("filter-error").textContent = filter.error;
+  $("filter-error").hidden = !filter.error;
+  $("log-filter").setAttribute("aria-invalid", filter.error ? "true" : "false");
+  $("clear-log-filter").disabled = !active;
+  $("log-count").textContent = active ? `${logRows.length} of ${logs.length} lines` : `${logs.length} lines`;
   if (logRows.length === 0 && deletedRows.length === 0) {
-    const message = logs.length === 0 ? "No log lines yet. Start traffic to begin." : "No lines from this IP.";
+    const message = logs.length === 0 ? "No log lines yet. Start traffic to begin." : "No lines match this filter.";
     $("log-rows").innerHTML = `<tr class="empty"><td colspan="7"><div class="empty-state"><img src="favicon.svg" alt="" width="96" /><span>${message}</span></div></td></tr>`;
     return;
   }
@@ -175,7 +199,7 @@ function renderSources(logs) {
       const total = s.failed + s.other;
       const pct = (n) => ((n / max) * 100).toFixed(1);
       const label = [s.failed ? `${s.failed} failed` : "", s.other ? `${s.other} other` : ""].filter(Boolean).join(", ");
-      return `<li class="${ipFilter === s.ip ? "active" : ""}">
+      return `<li class="${filterQuery === `ip=${s.ip}` ? "active" : ""}">
         <button class="src" data-ip="${esc(s.ip)}" title="Show only ${esc(s.ip)} in the security log">
           <span class="src-head"><span class="mono">${esc(s.ip)}</span>${alertIps.has(s.ip) ? `<span class="sev high">Alert</span>` : ""}<span class="src-n">${total}</span></span>
           <span class="src-bar" role="img" aria-label="${esc(label)}"><i class="fail" style="width:${pct(s.failed)}%"></i><i class="other" style="width:${pct(s.other)}%"></i></span>
@@ -678,25 +702,27 @@ function setReport(next, automatic) {
 }
 
 function setIpFilter(ip) {
-  ipFilter = ip;
+  filterQuery = ip ? `ip=${ip}` : "";
+  $("log-filter").value = filterQuery;
   renderLogs(currentLogEntries);
   if (ip) $("log-rows").closest(".panel").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 // Scrolls to a line and flashes it. Clears the IP filter if it hides the line.
 function jumpToLine(seq) {
-  ipFilter = null;
+  filterQuery = "";
+  $("log-filter").value = "";
   flash = { seq, until: Date.now() + 2500 };
   refresh().then(() => document.querySelector(`#log-rows tr[data-seq="${seq}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
 }
 
 $("top-ips").addEventListener("click", (e) => {
   const ip = e.target.closest("[data-ip]")?.dataset.ip;
-  if (ip) setIpFilter(ipFilter === ip ? null : ip);
+  if (ip) setIpFilter(filterQuery === `ip=${ip}` ? null : ip);
 });
 $("alerts").addEventListener("click", (e) => {
   const ip = e.target.closest("[data-ip]")?.dataset.ip;
-  if (ip) setIpFilter(ipFilter === ip ? null : ip);
+  if (ip) setIpFilter(filterQuery === `ip=${ip}` ? null : ip);
 });
 $("verdict").addEventListener("click", (e) => {
   if (e.target.closest("#open-findings")) openFindings();
@@ -706,16 +732,22 @@ $("findings").addEventListener("click", (e) => {
   if (tr) jumpToLine(Number(tr.dataset.seq));
 });
 $("findings-close").onclick = closeFindings;
-$("log-count").addEventListener("click", (e) => {
-  if (e.target.closest("#clear-filter")) setIpFilter(null);
+$("log-filter").addEventListener("input", (e) => {
+  filterQuery = e.target.value;
+  renderLogs(currentLogEntries);
 });
+$("clear-log-filter").onclick = () => {
+  setIpFilter(null);
+  $("log-filter").focus();
+};
 $("reset").onclick = (e) =>
   action(e.target, null, async () => {
     if (!confirm("Start a new log stream? The current log and its seals are cleared from this dashboard.")) return;
     await api("/reset", { method: "POST" });
     report = null;
     seenFindings = null;
-    ipFilter = null;
+    filterQuery = "";
+    $("log-filter").value = "";
     closeProof();
     closeFindings();
     Object.keys(partnerChecks).forEach((k) => delete partnerChecks[k]);
@@ -732,7 +764,7 @@ document.addEventListener("keydown", (e) => {
 });
 $("log-rows").addEventListener("click", (e) => {
   const ip = e.target.closest(".ip-link")?.dataset.ip;
-  if (ip) return setIpFilter(ipFilter === ip ? null : ip);
+  if (ip) return setIpFilter(filterQuery === `ip=${ip}` ? null : ip);
   const tr = e.target.closest("tr[data-seq]");
   if (tr && !tr.classList.contains("deleted") && tr.dataset.status !== "inserted") showProof(Number(tr.dataset.seq));
 });
