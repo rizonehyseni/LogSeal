@@ -63,6 +63,18 @@ function renderStatus() {
   }
 }
 
+// Readable names for log events; the raw name stays in the tooltip and the proof.
+const EVENT_LABELS = {
+  "auth.login:failure": "Login failed",
+  "auth.login": "Login",
+  "auth.logout": "Logout",
+  "auth.mfa": "MFA check",
+  "file.read": "File read",
+  "admin.export": "Data export",
+  "admin.user.create": "User created",
+};
+const eventLabel = (event, outcome) => EVENT_LABELS[`${event}:${outcome}`] ?? EVENT_LABELS[event] ?? event;
+
 function lineResults() {
   const map = new Map();
   for (const b of report?.batches ?? []) {
@@ -122,7 +134,7 @@ function renderLogs(logs) {
       ].join(" ");
       const flag = ["modified", "reordered", "inserted"].includes(r.result) ? ` <span class="flag">${r.result}</span>` : "";
       return `<tr class="${cls}" data-seq="${r.seq}" data-status="${esc(r.result)}">
-        <td>${r.seq}</td><td>${time(r.ts)}</td><td>${esc(r.event)} ${r.outcome === "failure" ? "failed" : ""}${flag}</td>
+        <td>${r.seq}</td><td>${time(r.ts)}</td><td title="${esc(r.event)}${r.outcome === "failure" ? " (failure)" : ""}">${esc(eventLabel(r.event, r.outcome))}${flag}</td>
         <td>${esc(r.user)}</td><td class="mono">${esc(r.ip)}</td><td class="detail">${esc(r.detail)}</td>
         <td>${r.sealed ? r.version : "pending"}</td></tr>`;
     })
@@ -223,14 +235,16 @@ function renderAlerts(alerts) {
     .map((a) => {
       const check = partnerChecks[a.id];
       const stateText = { pending: "Registering via BCBCTI…", registered: "Registered", failed: "Failed", disabled: "BCBCTI off" }[a.status];
+      const kind = String(a.indicator.name).replace(/ source .*$/, "");
       return `<div class="alert">
-        <h3>${esc(a.indicator.name)}</h3>
-        <div class="muted">${time(a.createdAt)}, ${stateText.toLowerCase()}</div>
+        <div class="alert-head"><span class="sev high">High</span><span class="muted small">${time(a.createdAt)}, ${stateText.toLowerCase()}</span></div>
+        <h3>${esc(kind)}</h3>
+        <div class="alert-ip mono">${esc(a.ip)}</div>
         <dl class="kv">
-          <dt>STIX pattern</dt><dd>${esc(a.indicator.pattern)}</dd>
+          <dt>Evidence</dt><dd>${plural(a.evidence.length, "sealed line")} (${a.evidence.map((e) => e.seq).join(", ")})</dd>
           ${a.tarId ? `<dt>Alert TAR</dt><dd><a href="${safeHttpUrl(a.explorerUrl)}" target="_blank" rel="noopener">${esc(short(a.tarId.split(":").pop(), 10))}</a></dd>` : ""}
-          <dt>Evidence</dt><dd>lines ${a.evidence.map((e) => e.seq).join(", ")}</dd>
         </dl>
+        <details class="stix"><summary>STIX 2.1 indicator</summary><pre>${esc(a.indicator.pattern)}</pre></details>
         ${a.error ? `<p class="flag">${esc(a.error)}</p>` : ""}
         ${a.status === "registered" ? `<button class="small" data-partner="${esc(a.id)}">Verify as partner</button>` : ""}
         ${a.evidencePackage ? `<a class="small" style="margin-left:10px" href="/api/alerts/${encodeURIComponent(a.id)}/evidence" download>Download evidence package</a>` : ""}

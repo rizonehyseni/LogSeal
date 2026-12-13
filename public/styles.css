@@ -248,3 +248,19 @@ th { font-size: 12px; letter-spacing: 0.02em; }
 #log-count { font-size: 13px; }
 .empty-state span { font-size: 15px; }
 .integrity .stat .l { font-weight: 700; font-size: 13px; }
+
+/* Calmer demo bar: attacker actions as red outlines */
+.demo-bar button.danger { background: transparent; color: #ff7b72; border-color: rgba(248, 81, 73, 0.45); }
+.demo-bar button.danger:hover { background: rgba(248, 81, 73, 0.12); border-color: rgba(248, 81, 73, 0.7); }
+
+/* Alert card */
+.alert-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.alert h3 { margin: 0; font-size: 14px; color: var(--muted); font-weight: 600; }
+.alert-ip { font-size: 20px; font-weight: 600; margin: 2px 0 4px; color: var(--text); }
+details.stix { margin: 6px 0 10px; font-size: 12px; }
+details.stix summary { cursor: pointer; color: var(--muted); }
+details.stix pre { margin-top: 6px; }
+
+/* Seal legend below the chart */
+.seal-legend { margin: 4px 0 2px 36px; }
+.legend-title { color: var(--text); font-weight: 600; }

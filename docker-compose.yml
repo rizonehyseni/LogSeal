@@ -10,7 +10,7 @@ services:
     image: ghcr.io/compellio/bcbcti:latest
     depends_on: [registry-api]
     ports:
-      - "8080:8080"
+      - "8081:8080"
     environment:
       BCBCTI__Storage__FileSystem__PublicBaseUrl: https://stix.example.com/
       BCBCTI__Ingestion__MaxConcurrentIngestions: 1
@@ -42,7 +42,7 @@ services:
     stop_grace_period: 30s
     user: root
     ports:
-      - "8545:8545"
+      - "8546:8545"
     volumes:
       - anvil-state:/state
 
@@ -50,9 +50,9 @@ services:
     image: otterscan/otterscan:latest
     depends_on: [ethereum]
     ports:
-      - "5100:80"
+      - "5101:80"
     environment:
-      ERIGON_URL: "http://127.0.0.1:8545"
+      ERIGON_URL: "http://127.0.0.1:8546"
 
 volumes:
   bcbcti-data:
