@@ -25,6 +25,19 @@
     journald: { label: "systemd journal (SSH)", kind: "agent" },
     simulator: { label: "Demo traffic", kind: "demo" },
   };
+  // Neutral icons by source type, not vendor logos (those are trademarks).
+  // Lucide icons, ISC License: https://lucide.dev
+  const ICON_PATHS = {
+    file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/>',
+    terminal: '<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>',
+    shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    braces: '<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/>',
+    play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+  };
+  const ICON_FOR = { "ssh-file": "file", journald: "terminal", sentinel: "shield", splunk: "shield", elastic: "shield", json: "braces", simulator: "play" };
+  const icon = (type) =>
+    `<svg class="src-icon" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[ICON_FOR[type] ?? "braces"]}</svg>`;
+
   const STATUS = {
     connected: ["ok", "Connected"],
     listening: ["ok", "Listening"],
@@ -96,7 +109,7 @@
       .sort((a, b) => (b.lastEventAt ?? "").localeCompare(a.lastEventAt ?? ""))
       .map((s) => {
         const [tone, label] = STATUS[s.status] ?? ["", s.status];
-        return `<tr><td><strong>${esc(s.name)}</strong><br><span class="muted small">${esc(TYPES[s.type]?.label ?? s.type)}</span></td>
+        return `<tr><td><div class="src-name">${icon(s.type)}<div><strong>${esc(s.name)}</strong><br><span class="muted small">${esc(TYPES[s.type]?.label ?? s.type)}</span></div></div></td>
           <td><span class="src-status ${tone}">${esc(label)}</span></td>
           <td>${esc(ago(s.lastEventAt))}</td><td class="num">${s.events}</td></tr>`;
       })
@@ -117,7 +130,7 @@
         <p class="muted small">Where do the events come from?</p>
         <div class="src-types">${Object.entries(TYPES)
           .filter(([, t]) => t.kind !== "demo")
-          .map(([k, t]) => `<button class="src-type" data-src="type" data-type="${k}">${esc(t.label)}</button>`)
+          .map(([k, t]) => `<button class="src-type" data-src="type" data-type="${k}">${icon(k)}${esc(t.label)}</button>`)
           .join("")}</div>
         <button class="quiet small" data-src="cancel">Cancel</button></div>`;
     }

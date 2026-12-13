@@ -17,3 +17,6 @@
 .src-input { display: block; width: 100%; height: 34px; margin: 4px 0 10px; padding: 0 10px; border-radius: 6px; border: 1px solid #262626; background: #050505; color: var(--text); font: 13px var(--mono); }
 .src-input:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
 .ok-text { color: var(--ok); }
+.src-name { display: flex; align-items: flex-start; gap: 10px; }
+.src-icon { flex: 0 0 18px; width: 18px; height: 18px; margin-top: 1px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.src-type .src-icon { margin: 0 8px 0 0; }
