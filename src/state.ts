@@ -7,6 +7,7 @@ export interface SealRecord {
   firstSeq: number;
   lastSeq: number;
   count: number;
+  heartbeat?: boolean;
   checksum: string; // as returned by the Registry
   sealedAt: string;
   payload: SealPayload; // local copy, kept only for display; verification reads the Registry and the chain
@@ -20,6 +21,7 @@ export interface SealPayload {
   firstSeq: number;
   lastSeq: number;
   count: number;
+  heartbeat?: boolean;
   leafAlgorithm: "sha256-jcs";
   seqs: number[]; // sequence number of each sealed line, in the order of leaves
   leaves: string[];
