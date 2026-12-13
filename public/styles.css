@@ -633,3 +633,35 @@ tr.attacker td.mono { color: var(--text); }
 #log-rows tr.modified td:nth-child(3) { font-weight: 600; }
 #log-rows tr.deleted td { color: #ff7b72; font-style: normal; font-weight: 600; }
 .flag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; border: 1px solid rgba(248, 81, 73, 0.55); background: rgba(248, 81, 73, 0.12); color: #ff7b72; font-size: 11px; font-weight: 600; line-height: 18px; }
+
+/* Alert card: header, three sections, one row of actions. Stacks in the
+   Overview column; side by side on the Alerts page, which fills the window. */
+.alert { padding: 14px 16px; }
+.alert-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.alert-title { display: flex; align-items: center; gap: 10px; }
+.alert-title h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+.alert-top .alert-ip { margin-top: 6px; font-size: 20px; }
+.alert-when { white-space: nowrap; padding-top: 2px; }
+.alert-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.ag { padding: 10px 12px; border-radius: 8px; background: #161616; font-size: 13px; }
+.ag-h { font: 700 12px "Syne", var(--sans); color: var(--muted); margin-bottom: 8px; letter-spacing: 0.02em; }
+.ag-kv { display: grid; grid-template-columns: 96px 1fr; gap: 6px 10px; margin: 0; }
+.ag-kv dt { color: var(--muted); }
+.ag-kv dd { margin: 0; color: var(--text); min-width: 0; }
+.ag-pattern { font-size: 12px; word-break: break-all; }
+.sig-list { list-style: none; margin: 0; padding: 0; }
+.sig-list li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; }
+.sig-list li + li { border-top: 1px solid #222; }
+.ag-none { margin: 0; }
+.alert-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.alert-actions .button-link { height: 32px; font-size: 13px; }
+/* Overview column: compact, threat intelligence lives on the Alerts page */
+.side .ag-intel { display: none; }
+/* Alerts page: three sections side by side, and the panel fills the window */
+#alerts-page-host .alert-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+#alerts-page-host .alert { padding: 18px 20px; }
+#alerts-page-host .alerts-panel .alerts { max-height: none; overflow: visible; }
+#page-alerts.active { display: flex; flex-direction: column; min-height: calc(100vh - 170px); }
+#alerts-page-host { flex: 1; display: flex; flex-direction: column; }
+#alerts-page-host > .alerts-panel { flex: 1; }
+@media (max-width: 1100px) { #alerts-page-host .alert-grid { grid-template-columns: 1fr; } }
