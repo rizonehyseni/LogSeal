@@ -1,4 +1,25 @@
 const $ = (id) => document.getElementById(id);
+const sidebarToggle = $("sidebar-toggle");
+const sidebarLinks = [...document.querySelectorAll(".sidebar-link[href^='#']")];
+const setSidebarExpanded = (expanded) => {
+  document.body.classList.toggle("sidebar-expanded", expanded);
+  sidebarToggle.setAttribute("aria-expanded", String(expanded));
+  sidebarToggle.setAttribute("aria-label", expanded ? "Collapse sidebar" : "Expand sidebar");
+  sidebarToggle.title = expanded ? "Collapse sidebar" : "Expand sidebar";
+  try { localStorage.setItem("logseal-sidebar-expanded", String(expanded)); } catch {}
+};
+let sidebarExpanded = false;
+try { sidebarExpanded = localStorage.getItem("logseal-sidebar-expanded") === "true"; } catch {}
+setSidebarExpanded(sidebarExpanded);
+sidebarToggle.addEventListener("click", () => setSidebarExpanded(!document.body.classList.contains("sidebar-expanded")));
+sidebarLinks.forEach((link) => link.addEventListener("click", () => {
+  sidebarLinks.forEach((item) => {
+    const active = item === link;
+    item.classList.toggle("active", active);
+    if (active) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  });
+}));
 const api = async (path, opts = {}) => {
   const res = await fetch(`/api${path}`, {
     headers: { "Content-Type": "application/json" },
