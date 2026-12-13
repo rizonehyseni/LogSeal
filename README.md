@@ -118,6 +118,37 @@ SIEM pipelines resend events, and send old ones late. A resent event is recognis
 
 Where to take events from matters. LogSeal protects what it receives: events forwarded from the original sources, in parallel with the SIEM, give stronger evidence than events exported from the SIEM after processing. Connectors that stream from Sentinel (Event Hubs), Splunk (HEC forwarding) or Elastic (Logstash) are the next step; they only need to post to this endpoint.
 
+#### Windows Security log forwarder
+
+On Windows, run the included forwarder from an elevated PowerShell window. It follows new Security log events 4624 and 4625, keeps a disk-backed queue and cursor under `%ProgramData%\LogSeal\forwarder`, and retries delivery when LogSeal is temporarily unreachable. The first run also queues login events from the last 10 minutes; older events are treated as late and do not contribute to live brute-force detection.
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File .\tools\windows-security-forwarder.ps1 -Endpoint "http://127.0.0.1:3001/api/ingest?source=windows-security"
+```
+
+Use port 3000 if that is where LogSeal is listening. If `INGEST_TOKEN` is set, the forwarder reads it from the environment or accepts `-Token`. Rejected payloads are kept in `rejected.jsonl` beside the queue for review. For a real brute-force alert, LogSeal needs five fresh failed logins (4625) from the same reported IP within 60 seconds; successful logins (4624), missing IPs, and older replayed events do not meet that rule. Verify the source and its rejected count in **Log sources**.
+
+#### Sending events from an application
+
+Any application that can make an HTTP request can send security events. Use a stable, unique event ID so retries are deduplicated, and send only the fields you need for detection; never send passwords, tokens, or full request bodies.
+
+```js
+await fetch("http://127.0.0.1:3000/api/ingest?source=my-app", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    event_type: "failed_login",
+    username: accountName,
+    source_ip: clientIp,
+    timestamp: new Date().toISOString(),
+    event_id: requestId,
+    detail: "Application login failed",
+  }),
+});
+```
+
+For an app on another machine, configure `INGEST_TOKEN`, bind LogSeal to a reachable interface, and protect the connection with HTTPS. The app should enqueue the event durably and retry if LogSeal is unavailable; do not silently drop logging errors or block a user login request indefinitely. Check `/api/sources` for accepted-source health and sealing backlog.
+
 ### Log sources
 
 **Log sources** in the header lists every source that sends events: the SSH reader (`LOG_SOURCE`), the demo traffic, and every name that posts to `/api/ingest?source=...`, with its status and last event. Pushed sources (SIEM feeds) are *Connected* when they sent something in the last 2 minutes, *Delayed* up to 10 minutes, then *Disconnected*. The SSH reader follows a file, so it shows *Listening* while LogSeal runs, however quiet the server is. **Add log source** opens a short wizard: pick Sentinel, Splunk, Elastic, any JSON source, an SSH log file or the systemd journal; it shows the endpoint and an example event in that platform's field names (or the restart command for SSH), adds the source, and sends a real test event to check the connection end to end. A sidebar or other page can open the panel with `window.openSources()`.
