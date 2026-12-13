@@ -207,35 +207,59 @@ function findingsFrom(r) {
   return out;
 }
 
+// Integrity strip: always shown and always one row high, so nothing below it
+// moves. The findings themselves open in a side panel.
 function renderVerdict() {
-  const el = $("verdict");
-  if (!report) return (el.hidden = true);
-  el.hidden = false;
-  const findings = findingsFrom(report);
-  const checked = report.batches.reduce((n, b) => n + b.lines.filter((l) => l.status !== "inserted").length, 0);
-  const chip = findings.length
-    ? `<span class="chip bad">${plural(findings.length, "finding")}</span>`
-    : report.batches.length
-      ? `<span class="chip ok">Verified</span>`
-      : `<span class="chip">Nothing sealed yet</span>`;
-  const stat = (value, label) => `<div class="stat"><span class="v">${value}</span><span class="l">${label}</span></div>`;
-  el.innerHTML = `
-    <div class="panel-head">
-      <div class="title-row"><h2>Integrity check</h2>${chip}</div>
-      <span class="muted small" title="Checked at ${time(report.checkedAt)}">Checked ${ago(report.checkedAt)} against ${report.onChainVersions} on-chain versions of
-        <span class="mono">${esc(short((report.streamTarId ?? "").split(":").pop(), 8))}</span>${status?.verifyIntervalSeconds ? `, rechecked every ${status.verifyIntervalSeconds} s` : ""}</span>
-    </div>
-    <div class="stats">
-      ${stat(checked, "lines checked")}
-      ${stat(report.batches.length, "batches")}
-      ${stat(findings.length, "findings")}
-      ${stat(report.unsealedLines, "awaiting seal")}
-    </div>
-    ${findings.length ? `<table class="findings">
+  const findings = report ? findingsFrom(report) : [];
+  const checked = report ? report.batches.reduce((n, b) => n + b.lines.filter((l) => l.status !== "inserted").length, 0) : null;
+  const chip = !report
+    ? `<span class="chip">Not checked yet</span>`
+    : findings.length
+      ? `<span class="chip bad">${plural(findings.length, "finding")}</span>`
+      : report.batches.length
+        ? `<span class="chip ok">Verified</span>`
+        : `<span class="chip">Nothing sealed yet</span>`;
+  const stat = (value, label) => `<div class="stat"><span class="v">${report ? value : "–"}</span><span class="l">${label}</span></div>`;
+  const every = status?.verifyIntervalSeconds ? `, rechecked every ${status.verifyIntervalSeconds} s` : "";
+  $("verdict").innerHTML = `
+    <div class="strip-row">
+      <h2>Integrity</h2>${chip}
+      <div class="stats">
+        ${stat(checked, "lines checked")}
+        ${stat(report?.batches.length, "batches")}
+        ${stat(findings.length, "findings")}
+        ${stat(report?.unsealedLines, "awaiting seal")}
+      </div>
+      <span class="muted small checked" ${report ? `title="Checked at ${time(report.checkedAt)}"` : ""}>${
+        report ? `Checked ${ago(report.checkedAt)} against ${plural(report.onChainVersions, "on-chain version")}${every}` : every ? `Checked automatically every ${status.verifyIntervalSeconds} s` : ""
+      }</span>
+      ${findings.length ? `<button class="small outline-bad" id="open-findings">View findings</button>` : ""}
+    </div>`;
+  if (!$("findings-panel").hidden) renderFindings(findings);
+}
+
+function renderFindings(findings) {
+  if (!report) return;
+  const head = `<p class="muted small">Checked ${time(report.checkedAt)} against ${plural(report.onChainVersions, "on-chain version")} of
+    <span class="mono">${esc(short((report.streamTarId ?? "").split(":").pop(), 8))}</span>.</p>`;
+  $("findings").innerHTML = findings.length
+    ? `${head}
+    <table class="findings">
       <thead><tr><th>Severity</th><th>Finding</th><th>Where</th><th>Detail</th></tr></thead>
       <tbody>${findings.map((f) => `<tr${f.seq !== null ? ` class="jump" data-seq="${f.seq}" title="Show line ${f.seq} in the log"` : ""}><td><span class="sev ${f.severity.toLowerCase()}">${f.severity}</span></td>
         <td>${esc(f.type)}</td><td class="mono">${esc(f.where)}</td><td class="muted">${esc(f.detail)}</td></tr>`).join("")}</tbody>
-    </table>` : ""}`;
+    </table>
+    <p class="muted small">Click a line finding to show that line in the security log.</p>`
+    : `${head}<div class="empty-state"><img src="logo.svg" alt="" width="64" /><span>No findings. Every sealed line matches its on-chain checksum.</span></div>`;
+}
+
+function openFindings() {
+  closeProof();
+  $("findings-panel").hidden = false;
+  renderFindings(report ? findingsFrom(report) : []);
+}
+function closeFindings() {
+  $("findings-panel").hidden = true;
 }
 
 function renderAlerts(alerts) {
@@ -284,6 +308,7 @@ function renderPartnerCheck(c) {
 
 async function showProof(seq) {
   selectedSeq = seq;
+  closeFindings();
   $("proof-panel").hidden = false;
   $("proof-title").textContent = `Proof for line ${seq}`;
   $("proof").innerHTML = `<p class="muted">Checking…</p>`;
@@ -502,10 +527,11 @@ async function refreshStatus() {
 
 // In-page notice instead of browser pop-ups.
 let noticeTimer = null;
-function notice(message, kind = "info") {
+function notice(message, kind = "info", onClick = null) {
   const el = $("notice");
   el.textContent = message;
-  el.className = `notice ${kind}`;
+  el.className = `notice ${kind}${onClick ? " clickable" : ""}`;
+  el.onclick = onClick ? () => ((el.hidden = true), onClick()) : null;
   el.hidden = false;
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => (el.hidden = true), kind === "error" ? 8000 : 5000);
@@ -563,6 +589,7 @@ $("verify").onclick = (e) =>
   action(e.target, () => `Verifying ${sealCount === 1 ? "1 batch" : `${sealCount} batches`}…`, async () => {
     // Verification only reads; it never seals or changes anything.
     setReport(await api("/verify", { method: "POST" }), false);
+    if (findingsFrom(report).length) openFindings();
   });
 
 // A new report, from the Verify button or the server's automatic check. New
@@ -572,7 +599,7 @@ function setReport(next, automatic) {
   const fresh = seenFindings ? keys.filter((k) => !seenFindings.has(k)) : [];
   seenFindings = new Set(keys);
   report = next;
-  if (automatic && fresh.length) notice(`Automatic check found ${plural(fresh.length, "new finding")}. See Integrity check.`, "error");
+  if (automatic && fresh.length) notice(`Automatic check found ${plural(fresh.length, "new finding")}. Click to view.`, "error", openFindings);
 }
 
 function setIpFilter(ip) {
@@ -593,9 +620,13 @@ $("alerts").addEventListener("click", (e) => {
   if (ip) setIpFilter(ipFilter === ip ? null : ip);
 });
 $("verdict").addEventListener("click", (e) => {
+  if (e.target.closest("#open-findings")) openFindings();
+});
+$("findings").addEventListener("click", (e) => {
   const tr = e.target.closest("tr.jump");
   if (tr) jumpToLine(Number(tr.dataset.seq));
 });
+$("findings-close").onclick = closeFindings;
 $("log-count").addEventListener("click", (e) => {
   if (e.target.closest("#clear-filter")) setIpFilter(null);
 });
@@ -607,6 +638,7 @@ $("reset").onclick = (e) =>
     seenFindings = null;
     ipFilter = null;
     closeProof();
+    closeFindings();
     Object.keys(partnerChecks).forEach((k) => delete partnerChecks[k]);
   });
 function closeProof() {
@@ -615,7 +647,9 @@ function closeProof() {
 }
 $("proof-close").onclick = closeProof;
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !$("proof-panel").hidden) closeProof();
+  if (e.key !== "Escape") return;
+  if (!$("proof-panel").hidden) closeProof();
+  if (!$("findings-panel").hidden) closeFindings();
 });
 $("log-rows").addEventListener("click", (e) => {
   const ip = e.target.closest(".ip-link")?.dataset.ip;

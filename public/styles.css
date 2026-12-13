@@ -278,3 +278,16 @@ details.stix pre { margin-top: 6px; }
 
 /* Header in the logo's typeface too */
 .top .services, .top > div > a, #verify { font-family: "Syne", var(--sans); font-weight: 700; letter-spacing: 0.01em; }
+
+/* Integrity strip: fixed one-row summary; findings open in a side panel */
+.integrity { padding: 12px 20px; }
+.strip-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; min-height: 36px; }
+.strip-row h2 { margin: 0; }
+.strip-row .stats { padding: 0; margin-left: 18px; gap: 6px 28px; }
+.strip-row .stat .v { font-size: 20px; }
+.strip-row .checked { margin-left: auto; }
+button.outline-bad { background: transparent; color: #ff7b72; border-color: rgba(248, 81, 73, 0.45); }
+button.outline-bad:hover { background: rgba(248, 81, 73, 0.12); border-color: rgba(248, 81, 73, 0.7); }
+.drawer.wide { width: min(680px, 100vw); }
+.notice.clickable { cursor: pointer; }
+.notice.clickable:hover { border-color: #ff7b72; }

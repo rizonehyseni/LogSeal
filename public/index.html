@@ -19,7 +19,7 @@
     </div>
   </header>
 
-  <section id="verdict" class="panel integrity" aria-live="polite" hidden></section>
+  <section id="verdict" class="panel integrity" aria-live="polite"></section>
 
   <main class="grid">
     <div class="main-col">
@@ -81,6 +81,14 @@
       <button class="quiet small" id="proof-close" aria-label="Close proof">Close</button>
     </div>
     <div id="proof"></div>
+  </aside>
+
+  <aside id="findings-panel" class="drawer wide" role="dialog" aria-labelledby="findings-title" hidden>
+    <div class="panel-head">
+      <h2 id="findings-title">Integrity findings</h2>
+      <button class="quiet small" id="findings-close" aria-label="Close findings">Close</button>
+    </div>
+    <div id="findings"></div>
   </aside>
 
   <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
