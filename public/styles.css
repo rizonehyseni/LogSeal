@@ -408,3 +408,30 @@ body.with-control-bar { padding-bottom: 64px; }
   .strip-row .stat .v { font-size: 18px; }
   .strip-row .stat .l { font-size: 12px; }
 }
+
+/* Incident investigation panel */
+.incident-sum { font-size: 15px; line-height: 1.55; margin: 4px 0 14px; color: var(--text); }
+.incident-facts { margin-bottom: 16px; }
+.bad-text { color: #ff7b72; }
+.incident-h { font-family: "Syne", var(--sans); font-size: 14px; margin: 6px 0 10px; }
+.timeline-list { list-style: none; margin: 0 0 12px; padding: 0; position: relative; }
+.timeline-list::before { content: ""; position: absolute; left: 79px; top: 6px; bottom: 6px; width: 2px; background: #1f1f1f; }
+.ev { display: grid; grid-template-columns: 64px 32px 1fr; align-items: start; padding: 7px 6px; border-radius: 6px; font-size: 13px; }
+.ev.jump { cursor: pointer; }
+.ev.jump:hover { background: rgba(255, 255, 255, 0.03); }
+.ev .t { color: var(--muted); font-variant-numeric: tabular-nums; padding-top: 1px; }
+.ev .dot { width: 10px; height: 10px; margin: 4px 0 0 4px; border-radius: 50%; background: #737373; position: relative; z-index: 1; box-shadow: 0 0 0 3px var(--panel); }
+.ev-fail .dot { background: #dc3c3d; }
+.ev-warn .dot { background: #e3b341; }
+.ev-bad .dot { background: var(--panel); border: 2px solid #ff7b72; }
+.ev-ok .dot { background: var(--ok); }
+.ev-alert .dot { background: var(--brand); }
+.ev-bad strong { color: #ff7b72; }
+.tag { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 4px; font-size: 11px; color: var(--muted); border: 1px solid #262626; }
+.tag.ok { color: var(--ok); border-color: rgba(63, 185, 80, 0.35); }
+.tag.bad { color: #ff7b72; border-color: rgba(248, 81, 73, 0.45); }
+.incident-actions { margin-top: 10px; }
+.button-link { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid #222; color: var(--text); font-size: 13px; }
+.button-link:hover { background: #222; text-decoration: none; }
+.incident-facts dd { font-family: var(--sans); }
+.ip-title { font-family: var(--mono); font-weight: 600; }
