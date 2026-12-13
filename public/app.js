@@ -474,7 +474,13 @@ function renderAlerts(alerts) {
           <dt>Evidence</dt><dd>${plural(a.evidence.length, "sealed line")} (${a.evidence.map((e) => e.seq).join(", ")})</dd>
           ${a.tarId ? `<dt>Alert TAR</dt><dd><a href="${safeHttpUrl(a.explorerUrl)}" target="_blank" rel="noopener">${esc(short(a.tarId.split(":").pop(), 10))}</a></dd>` : ""}
         </dl>
-        <details class="stix"><summary>STIX 2.1 indicator</summary><pre>${esc(a.indicator.pattern)}</pre></details>
+        <details class="stix"><summary>STIX 2.1 indicator</summary>
+          <dl class="kv stix-kv">
+            ${a.indicator.confidence !== undefined ? `<dt>Confidence</dt><dd>${esc(a.indicator.confidence)} / 100</dd>` : ""}
+            ${a.indicator.valid_until ? `<dt>Valid until</dt><dd>${esc(new Date(a.indicator.valid_until).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }))}</dd>` : ""}
+            ${a.indicator.external_references?.[0] ? `<dt>ATT&amp;CK</dt><dd><a href="${safeHttpUrl(a.indicator.external_references[0].url)}" target="_blank" rel="noopener">${esc(a.indicator.external_references[0].external_id)} Password Guessing</a></dd>` : ""}
+          </dl>
+          <pre>${esc(a.indicator.pattern)}</pre></details>
         ${a.error ? `<p class="flag">${esc(a.error)}</p>` : ""}
         <button class="small primary" data-investigate="${esc(a.id)}">Investigate</button>
         ${a.status === "registered" ? `<button class="small" data-partner="${esc(a.id)}">Verify as partner</button>` : ""}

@@ -34,6 +34,9 @@ export const config = {
   // Integrity findings and threat alerts are POSTed here as JSON (Slack or
   // Teams incoming webhook, SIEM HTTP collector). Unset: no webhook.
   webhookUrl: env.ALERT_WEBHOOK_URL || null,
+  // Shared indicators expire after this many days (STIX valid_until), so
+  // partners stop acting on an old IP.
+  indicatorValidDays: Number(env.INDICATOR_VALID_DAYS ?? 30),
   // Brute-force rule: this many failed logins from one IP within the window.
   bruteForceThreshold: Number(env.BRUTE_FORCE_THRESHOLD ?? 5),
   bruteForceWindowMs: Number(env.BRUTE_FORCE_WINDOW_SECONDS ?? 60) * 1000,

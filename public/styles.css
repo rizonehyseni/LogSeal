@@ -435,3 +435,5 @@ body.with-control-bar { padding-bottom: 64px; }
 .button-link:hover { background: #222; text-decoration: none; }
 .incident-facts dd { font-family: var(--sans); }
 .ip-title { font-family: var(--mono); font-weight: 600; }
+.stix-kv { margin: 6px 0 2px; }
+.stix-kv dd { font-family: var(--sans); }

@@ -65,9 +65,18 @@ async function raise(ip: string, now: number, triggerSeq: number): Promise<void>
     name: `Brute-force login source ${ip}`,
     description: `${evidence.length} failed logins within ${config.bruteForceWindowMs / 1000}s against ${config.streamName}.`,
     indicator_types: ["malicious-activity"],
+    labels: ["brute-force"],
     pattern: `[${ip.includes(":") ? "ipv6-addr" : "ipv4-addr"}:value = '${ip}']`,
     pattern_type: "stix",
     valid_from: created,
+    // Expires, so partners do not keep blocking an address that may be reassigned.
+    valid_until: new Date(Date.parse(created) + config.indicatorValidDays * 86_400_000).toISOString(),
+    // More failed logins in the window, more confidence (0-100 scale, capped at 95).
+    confidence: Math.min(95, 50 + evidence.length * 5),
+    kill_chain_phases: [{ kill_chain_name: "mitre-attack", phase_name: "credential-access" }],
+    external_references: [
+      { source_name: "mitre-attack", external_id: "T1110.001", url: "https://attack.mitre.org/techniques/T1110/001/" },
+    ],
     // Points to the sealed log lines that back the alert. A partner can check
     // each one against the chain, without receiving any other log line.
     x_logseal_evidence: {

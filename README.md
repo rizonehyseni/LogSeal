@@ -77,6 +77,10 @@ Stop LogSeal (`npm start`) before running the tests: DCAP.Web accepts one regist
 
 The tests seal real batches through the Registry API, tamper with the log in each way the verifier knows (modified, deleted, inserted, reordered and damaged lines, a forged copy of a record, an edited proof file) and check that each one is reported. They are skipped when the Registry is not reachable.
 
+### Audit report
+
+**Audit report** in the dashboard header runs a fresh, read-only check and opens a printable report: every batch with its TAR version, line range, seal time, on-chain checksum, whether the stored record and the chain link match, and the changes found; the periods with no seal; and the alerts shared through BCBCTI. Print it to PDF for an auditor, or download the same data as JSON (`/api/audit-report?format=json`).
+
 ### Notifications to Slack, Teams or a SIEM
 
 Set `ALERT_WEBHOOK_URL` and LogSeal POSTs JSON there for every threat alert (`threat.alert`, with the STIX indicator and its BCBCTI TAR id) and for every new integrity finding from a check (`integrity.violation`). Each event has a `text` field, so a Slack or Teams incoming webhook shows it as a message as it is; a SIEM HTTP collector gets the structured fields as well.
@@ -112,7 +116,7 @@ Then try `ssh admin@localhost` and type a wrong password five times. LogSeal rea
 
 ### BCBCTI
 
-Alerts are STIX 2.1 `indicator` objects sent over TAXII 2.1 (`POST /api/collections/default/objects`). LogSeal follows the TAXII status until it is complete, reads the TAR id from the collection manifest (`x_bcbcti_registry_tar_id`) and stores it with the alert. The custom property `x_logseal_evidence` lists the stream TAR, and the sequence number, batch version and fingerprint of every evidence line.
+Alerts are STIX 2.1 `indicator` objects sent over TAXII 2.1 (`POST /api/collections/default/objects`). LogSeal follows the TAXII status until it is complete, reads the TAR id from the collection manifest (`x_bcbcti_registry_tar_id`) and stores it with the alert. The custom property `x_logseal_evidence` lists the stream TAR, and the sequence number, batch version and fingerprint of every evidence line. Each indicator also carries a `confidence` (higher with more failed logins), a `valid_until` date so partners stop acting on it after 30 days, and its MITRE ATT&CK classification (credential access, T1110.001 Password Guessing).
 
 A partner verifies an alert in two parts:
 
@@ -144,6 +148,7 @@ All settings are environment variables with working defaults for the local stack
 | `BATCH_SIZE` | `8` | Log lines per sealed batch |
 | `SEAL_INTERVAL_SECONDS` | `30` | Also seal a partial batch once its oldest line is this old, and seal an empty heartbeat when nothing was logged for this long. `0` turns both off |
 | `VERIFY_INTERVAL_SECONDS` | `15` | The server checks the whole stream against the chain this often. `0` turns it off (the Verify button still works) |
+| `INDICATOR_VALID_DAYS` | `30` | Shared STIX indicators expire after this many days (`valid_until`) |
 | `ALERT_WEBHOOK_URL` | unset | POST threat alerts and new integrity findings here as JSON |
 | `GAP_GRACE_SECONDS` | `15` | A sealing gap is reported when two anchors are more than 2 x the seal interval plus this apart |
 | `BRUTE_FORCE_THRESHOLD` | `5` | Failed logins from one IP that raise an alert |
@@ -195,6 +200,7 @@ src/
   events.ts      one entry point for new events: log, detect, seal
   monitor.ts     automatic re-checks against the chain
   notify.ts      webhook notifications
+  audit.ts       audit report (HTML and JSON)
   cli/verify.ts        command-line verifier
   cli/verify-proof.ts     checks a single-line proof file against the chain
   cli/verify-evidence.ts  checks an incident evidence package against the chain
