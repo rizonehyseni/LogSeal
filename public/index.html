@@ -37,8 +37,6 @@
         <span class="legend-title">Seals</span>
         <span><i class="key dot ok"></i>Matches chain</span>
         <span><i class="key dot bad"></i>Tampered</span>
-        <span><i class="key dot pending"></i>Not verified yet</span>
-        <span><i class="key ring"></i>Heartbeat</span>
         <span><i class="key gap"></i>No seals</span>
       </div>
       <div class="chart-tip" id="chart-tip" role="status" hidden></div>
@@ -74,17 +72,17 @@
     </div>
 
     <aside class="side">
-      <section class="panel">
+      <section class="panel alerts-panel">
+        <div class="panel-head"><h2>Threat alerts</h2></div>
+        <div id="alerts" class="alerts"></div>
+      </section>
+
+      <section class="panel seals-panel">
         <div class="panel-head">
           <h2>Sealed batches</h2>
           <a id="tar-link" class="mono small" target="_blank" rel="noopener"></a>
         </div>
         <ol id="seals" class="seals"></ol>
-      </section>
-
-      <section class="panel alerts-panel">
-        <div class="panel-head"><h2>Threat alerts</h2></div>
-        <div id="alerts" class="alerts"></div>
       </section>
 
     </aside>

@@ -326,6 +326,28 @@ button.outline-bad:hover { background: rgba(248, 81, 73, 0.12); border-color: rg
 .src-bar .other { background: #737373; }
 .src-head { justify-content: flex-start; }
 .src-bar { width: 100%; background: rgba(255, 255, 255, 0.04); border-radius: 3px; }
+/* Alerts first in the side column, as tall as their cards; the batch list
+   takes the rest and scrolls. Top sources never makes the chart row taller. */
+@media (min-width: 1101px) {
+  .side > .alerts-panel { flex: 0 1 auto; min-height: 0; }
+  .side > .seals-panel { flex: 1 1 0; min-height: 170px; display: flex; flex-direction: column; }
+  .seals-panel .seals { flex: 1 1 0; min-height: 0; max-height: none; }
+  .overview .sources { contain: size; }
+  .sources .top-ips { flex: 1 1 0; min-height: 0; overflow: auto; }
+}
+.top-ips { gap: 2px; }
+.top-ips .src { padding: 5px 8px; gap: 5px; }
+/* Small screens: a shorter chart leaves room for the security log */
+@media (max-height: 820px) {
+  .timeline { height: 124px; }
+}
+@media (min-width: 1101px) {
+  .alerts-panel .alerts { flex: 0 1 auto; }
+}
+
+/* Several seals at almost the same time: one marker with a count */
+.timeline .seal.cluster { stroke-width: 2; }
+.timeline .cluster-n { font-size: 10px; font-weight: 700; fill: #000; pointer-events: none; font-variant-numeric: tabular-nums; }
 @media (max-width: 700px) {
   .logs > .panel-head { align-items: flex-start; flex-direction: column; }
   .log-tools { width: 100%; margin-left: 0; }
