@@ -23,6 +23,7 @@
 
   <main class="grid">
     <div class="main-col">
+    <div class="overview">
     <section class="panel activity" aria-labelledby="activity-title">
       <div class="panel-head">
         <h2 id="activity-title">Activity, last 5 minutes</h2>
@@ -42,6 +43,14 @@
       </div>
       <div class="chart-tip" id="chart-tip" role="status" hidden></div>
     </section>
+    <section class="panel sources" aria-labelledby="sources-title">
+      <div class="panel-head">
+        <h2 id="sources-title">Top sources</h2>
+        <span class="muted small">by failed logins</span>
+      </div>
+      <ol id="top-ips" class="top-ips"></ol>
+    </section>
+    </div>
     <section class="panel logs">
       <div class="panel-head">
         <h2>Security log <span class="stream" id="stream"></span></h2>
