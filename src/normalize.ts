@@ -81,6 +81,8 @@ export function normalizeEvent(raw: unknown, source = "siem", now = Date.now()):
   const outcome = sentinelResult(r) ?? outcomeOf(pick(r, FIELDS.outcome)) ?? (known ? known[2] : "info");
   const time = pick(r, FIELDS.time);
   const message = pick(r, FIELDS.detail);
+  const rawIp = pick(r, FIELDS.ip);
+  const ip = rawIp && !["-", "unknown", "n/a", "none"].includes(rawIp.trim().toLowerCase()) ? clean(rawIp, 64) : "unknown";
   const eventTime = time ? Date.parse(time) : NaN;
   const late = Number.isFinite(eventTime) && now - eventTime > LATE_MS;
   const detail = [`via ${clean(source, 30)}`, time ? `event time ${clean(time, 40)}` : "", late ? "late" : "", message ? clean(message, 200) : ""].filter(Boolean).join(", ");
@@ -100,7 +102,7 @@ export function normalizeEvent(raw: unknown, source = "siem", now = Date.now()):
       event,
       outcome,
       user: clean(user, 80),
-      ip: clean(pick(r, FIELDS.ip) ?? "unknown", 64),
+      ip,
       detail,
     },
   };
