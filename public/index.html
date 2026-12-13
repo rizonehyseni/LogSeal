@@ -10,7 +10,7 @@
 <body>
   <header class="top">
     <div class="brand">
-      <h1><img src="logo.svg" alt="" width="34" height="34" class="logo" />LogSeal</h1>
+      <h1><img src="logo.svg" alt="" width="62" height="46" class="logo" /><span class="wordmark">LogSeal</span></h1>
       <span class="stream" id="stream"></span>
     </div>
     <div class="top-right">
@@ -23,6 +23,23 @@
   <section id="verdict" class="verdict" hidden></section>
 
   <main class="grid">
+    <div class="main-col">
+    <section class="panel activity" aria-labelledby="activity-title">
+      <div class="panel-head">
+        <h2 id="activity-title">Activity, last 5 minutes</h2>
+        <div class="legend" aria-hidden="true">
+          <span><i class="key bar fail"></i>Failed logins</span>
+          <span><i class="key bar other"></i>Other events</span>
+          <span><i class="key dot ok"></i>Batch matches chain</span>
+          <span><i class="key dot bad"></i>Tampered</span>
+          <span><i class="key dot pending"></i>Not verified yet</span>
+          <span><i class="key ring"></i>Heartbeat</span>
+          <span><i class="key gap"></i>No seals</span>
+        </div>
+      </div>
+      <div class="timeline" id="timeline"></div>
+      <div class="chart-tip" id="chart-tip" role="status" hidden></div>
+    </section>
     <section class="panel logs">
       <div class="panel-head">
         <h2>Security log</h2>
@@ -37,6 +54,7 @@
         </table>
       </div>
     </section>
+    </div>
 
     <aside class="side">
       <section class="panel">

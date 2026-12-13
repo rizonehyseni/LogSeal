@@ -1,4 +1,4 @@
-<img src="docs/logo.svg" alt="" width="72" height="72" />
+<img src="docs/logo.svg" alt="" width="110" />
 
 # LogSeal
 
@@ -134,6 +134,7 @@ All settings are environment variables with working defaults for the local stack
 | `BRUTE_FORCE_THRESHOLD` | `5` | Failed logins from one IP that raise an alert |
 | `BRUTE_FORCE_WINDOW_SECONDS` | `60` | Window for the rule above |
 | `LOG_SOURCE` | unset | Real SSH logins: a file sshd writes to (e.g. `/var/log/auth.log`) or `journald` |
+| `STREAM_NAME` | `<hostname>/ssh` with `LOG_SOURCE`, else `demo/auth.log` | Name of the sealed log stream |
 | `REGISTRY_DATA_DIR` | `data/registry` | Registry data folder, used only by the "Rewrite stored records" demo |
 
 
