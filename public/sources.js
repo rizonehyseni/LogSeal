@@ -106,9 +106,9 @@
     tokenRequired = data.ingestTokenRequired;
     const health = data.health ?? {};
     const sealStatus = health.sealStatus ?? "unknown";
-    const sealTone = sealStatus === "healthy" ? "ok" : sealStatus === "retrying" ? "warn" : "bad";
+    const sealTone = sealStatus === "healthy" ? "ok" : ["retrying", "pending"].includes(sealStatus) ? "warn" : "bad";
     const healthPanel = `<div class="src-health">
-      <span><strong>Pending seals</strong> ${Number(health.pendingEvents ?? 0)}</span>
+      <span><strong>Pending seals</strong> ${Number(health.pendingEvents ?? 0)}${health.oldestPendingAt ? ` · oldest ${esc(ago(health.oldestPendingAt))}` : ""}</span>
       <span><strong>Last event</strong> ${esc(ago(health.lastReceivedAt))}</span>
       <span><strong>Last seal</strong> ${esc(ago(health.lastSealAt))}</span>
       <span><strong>Sealing</strong> <i class="src-status ${sealTone}">${esc(sealStatus)}</i></span>

@@ -139,16 +139,20 @@ app.post("/api/ingest", (req, res) => {
 // Log sources: each source, its type, status and last event.
 app.get("/api/sources", (_req, res) => {
   const entries = readAll();
-  const pendingEvents = entries.reduce((count, entry) => count + (entry.seq > lastSealedSeq() ? 1 : 0), 0);
+  const pending = entries.filter((entry) => entry.seq > lastSealedSeq());
+  const pendingEvents = pending.length;
   const sealing = sealingHealth();
   res.json({
     sources: listSources(trafficRunning()),
     ingestTokenRequired: Boolean(config.ingestToken),
     health: {
       pendingEvents,
+      oldestPendingAt: pending.reduce<string | null>((oldest, entry) => !oldest || entry.ts < oldest ? entry.ts : oldest, null),
       lastReceivedAt: entries.at(-1)?.ts ?? null,
       lastSealAt: state.seals.at(-1)?.sealedAt ?? null,
-      sealStatus: sealing.consecutiveSealFailures ? (sealing.retryInMs ? "retrying" : "degraded") : "healthy",
+      sealStatus: sealing.consecutiveSealFailures
+        ? (sealing.retryInMs ? "retrying" : "degraded")
+        : pendingEvents ? "pending" : "healthy",
       ...sealing,
     },
   });
