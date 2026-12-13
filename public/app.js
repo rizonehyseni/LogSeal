@@ -268,7 +268,7 @@ function renderSources(logs) {
       const label = [s.failed ? `${s.failed} failed` : "", s.other ? `${s.other} other` : ""].filter(Boolean).join(", ");
       return `<li class="${filterQuery === `ip=${s.ip}` ? "active" : ""}">
         <button class="src" data-ip="${esc(s.ip)}" title="Show only ${esc(s.ip)} in the security log">
-          <span class="src-head"><span class="mono">${esc(s.ip)}</span>${alertIps.has(s.ip) ? `<span class="sev high">Alert</span>` : ""}<span class="src-n">${total}</span></span>
+          <span class="src-head"><span class="mono">${esc(s.ip)}</span>${alertIps.has(s.ip) ? `<span class="sev neutral">Alert</span>` : ""}<span class="src-n">${total}</span></span>
           <span class="src-bar" role="img" aria-label="${esc(label)}"><i class="fail" style="width:${pct(s.failed)}%"></i><i class="other" style="width:${pct(s.other)}%"></i></span>
         </button>
       </li>`;

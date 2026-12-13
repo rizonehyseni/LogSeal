@@ -598,3 +598,9 @@ body, .top, .grid, .integrity, .control-bar, .page-view { transition: margin-lef
 .tag.warn { color: var(--muted); border-color: #333; }
 .ev-signal .dot { background: var(--text); }
 .ev-signal strong { color: var(--text); }
+
+/* Failed logins and the attacker's lines: neutral, no orange */
+tr.failure td:nth-child(3) { color: var(--text); }
+tr.attacker td { background: rgba(255, 255, 255, 0.035); }
+tr.attacker td.mono { color: var(--text); }
+.sev.neutral { color: var(--text); border-color: #3a3a3a; background: transparent; }
