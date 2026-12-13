@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { onChainChecksum } from "./chain.js";
+import { chainId, onChainChecksum } from "./chain.js";
 import { config } from "./config.js";
 import { jcs, sameChecksum, sha256Hex } from "./hash.js";
 import { leafOf, readAll, type LogEntry } from "./logstore.js";
-import { registry } from "./registry.js";
+import { parseTarId, registry } from "./registry.js";
 import { leafIndex, type AlertRecord, type SealPayload } from "./state.js";
 
 /**
@@ -30,7 +30,13 @@ export interface EvidencePackage {
 }
 
 const dir = () => path.join(config.dataDir, "evidence");
-const fileFor = (alertId: string) => path.join(dir(), `${alertId}.json`);
+// Alert IDs are used as filenames. Accept only the STIX UUID form so a URL
+// parameter can never escape the evidence directory.
+const validAlertId = (id: string) => /^indicator--[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+const fileFor = (alertId: string) => {
+  if (!validAlertId(alertId)) throw new Error("Invalid alert ID");
+  return path.join(dir(), `${alertId}.json`);
+};
 
 /** Captures the package right after the alert is registered, while the evidence lines are fresh. */
 export async function capture(alert: AlertRecord, streamTarId: string): Promise<EvidencePackage> {
@@ -65,6 +71,7 @@ export async function capture(alert: AlertRecord, streamTarId: string): Promise<
 
 export function load(alertId: string): EvidencePackage | null {
   try {
+    if (!validAlertId(alertId)) return null;
     return JSON.parse(fs.readFileSync(fileFor(alertId), "utf8")) as EvidencePackage;
   } catch {
     return null;
@@ -74,14 +81,24 @@ export function load(alertId: string): EvidencePackage | null {
 export interface EvidenceCheck {
   alertRecordMatchesChain: boolean;
   indicatorMatchesAlertRecord: boolean;
+  streamMatchesAlert: boolean;
+  evidenceSetMatchesAlert: boolean;
+  rightNetwork: boolean;
   lines: { seq: number; version: number; lineMatches: boolean; batchMatchesChain: boolean; listedInAlert: boolean }[];
   allPassed: boolean;
 }
 
 /** Checks a package against the chain only. */
 export async function check(pkg: EvidencePackage): Promise<EvidenceCheck> {
+  if (pkg.format !== "logseal-evidence/v1" || !validAlertId(String(pkg.alert?.indicator?.id ?? ""))) {
+    throw new Error("Invalid LogSeal evidence package");
+  }
   // 1. The alert record is the one anchored on-chain, and it carries the indicator's hash.
   const alertChain = await onChainChecksum(pkg.alert.tarId, pkg.alert.version);
+  const actualChainId = await chainId();
+  const alertChainId = parseTarId(pkg.alert.tarId).chainId;
+  const streamChainId = parseTarId(pkg.streamTarId).chainId;
+  const rightNetwork = actualChainId === alertChainId && actualChainId === streamChainId;
   const alertRecordMatchesChain = sameChecksum("0x" + sha256Hex(pkg.alert.record), alertChain);
   const record = JSON.parse(pkg.alert.record) as {
     bundle?: { objects?: { type: string; hashes?: Record<string, string> }[] };
@@ -91,7 +108,8 @@ export async function check(pkg: EvidencePackage): Promise<EvidenceCheck> {
   const indicatorMatchesAlertRecord = anchored === indicatorHash;
 
   // 2. Each line is in a sealed batch, and the alert itself names that line.
-  const listed = ((pkg.alert.indicator.x_logseal_evidence as { lines?: { seq: number; leaf: string }[] })?.lines ?? []);
+  const listed = ((pkg.alert.indicator.x_logseal_evidence as { lines?: { seq: number; leaf: string; version: number }[] })?.lines ?? []);
+  const streamMatchesAlert = (pkg.alert.indicator.x_logseal_evidence as { stream_tar_id?: string })?.stream_tar_id === pkg.streamTarId;
   const batchOk = new Map<number, boolean>();
   const lines: EvidenceCheck["lines"] = [];
   for (const { version, entry } of pkg.lines) {
@@ -110,10 +128,20 @@ export async function check(pkg: EvidencePackage): Promise<EvidenceCheck> {
     });
   }
 
+  // Require an exact one-to-one set. Checking only supplied lines let a
+  // package omit inconvenient evidence and still appear valid.
+  const expected = new Set(listed.map((l) => `${l.seq}:${l.leaf}:${l.version}`));
+  const supplied = pkg.lines.map(({ entry, version }) => `${entry.seq}:${leafOf(entry)}:${version}`);
+  const evidenceSetMatchesAlert = expected.size > 0 && supplied.length === expected.size &&
+    new Set(supplied).size === supplied.length && supplied.every((key) => expected.has(key));
+
   const allPassed =
     alertRecordMatchesChain &&
     indicatorMatchesAlertRecord &&
+    streamMatchesAlert &&
+    evidenceSetMatchesAlert &&
+    rightNetwork &&
     lines.length > 0 &&
     lines.every((l) => l.lineMatches && l.batchMatchesChain && l.listedInAlert);
-  return { alertRecordMatchesChain, indicatorMatchesAlertRecord, lines, allPassed };
+  return { alertRecordMatchesChain, indicatorMatchesAlertRecord, streamMatchesAlert, evidenceSetMatchesAlert, rightNetwork, lines, allPassed };
 }
