@@ -75,6 +75,7 @@ export interface AppState {
   seals: SealRecord[];
   alerts: AlertRecord[];
   signals?: RiskSignal[]; // signals with no alert for their IP (e.g. an off-hours login)
+  sources?: import("./sources.js").SourceRecord[]; // log sources and when each last sent an event
 }
 
 const empty = (): AppState => ({ profileTarId: null, streamTarId: null, nextSeq: 1, seals: [], alerts: [] });
@@ -98,6 +99,6 @@ export function save(): void {
 
 /** Starts a new stream: keeps the profile TAR, forgets logs, seals and alerts. */
 export function resetStream(): void {
-  state = { ...empty(), profileTarId: state.profileTarId };
+  state = { ...empty(), profileTarId: state.profileTarId, sources: state.sources }; // sources are setup, not log data
   save();
 }

@@ -108,6 +108,10 @@ SIEM pipelines resend events, and send old ones late. A resent event is recognis
 
 Where to take events from matters. LogSeal protects what it receives: events forwarded from the original sources, in parallel with the SIEM, give stronger evidence than events exported from the SIEM after processing. Connectors that stream from Sentinel (Event Hubs), Splunk (HEC forwarding) or Elastic (Logstash) are the next step; they only need to post to this endpoint.
 
+### Log sources
+
+**Log sources** in the header lists every source that sends events: the SSH reader (`LOG_SOURCE`), the demo traffic, and every name that posts to `/api/ingest?source=...`, with its status and last event. Pushed sources (SIEM feeds) are *Connected* when they sent something in the last 2 minutes, *Delayed* up to 10 minutes, then *Disconnected*. The SSH reader follows a file, so it shows *Listening* while LogSeal runs, however quiet the server is. **Add log source** opens a short wizard: pick Sentinel, Splunk, Elastic, any JSON source, an SSH log file or the systemd journal; it shows the endpoint and an example event in that platform's field names (or the restart command for SSH), adds the source, and sends a real test event to check the connection end to end. A sidebar or other page can open the panel with `window.openSources()`.
+
 ### Notifications to Slack, Teams or a SIEM
 
 Set `ALERT_WEBHOOK_URL` and LogSeal POSTs JSON there for every threat alert (`threat.alert`, with the STIX indicator and its BCBCTI TAR id) and for every new integrity finding from a check (`integrity.violation`). Each event has a `text` field, so a Slack or Teams incoming webhook shows it as a message as it is; a SIEM HTTP collector gets the structured fields as well.
@@ -231,6 +235,7 @@ src/
   notify.ts      webhook notifications
   audit.ts       audit report (HTML and JSON)
   normalize.ts   SIEM input layer: maps Sentinel, Splunk and Elastic events to log lines
+  sources.ts     log sources: status and last event of each source
   cli/verify.ts        command-line verifier
   cli/verify-proof.ts     checks a single-line proof file against the chain
   cli/verify-evidence.ts  checks an incident evidence package against the chain

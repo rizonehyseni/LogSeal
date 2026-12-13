@@ -14,6 +14,7 @@ import { startIngest } from "./ingest.js";
 import { auditHtml, buildAudit } from "./audit.js";
 import { recordEvent } from "./events.js";
 import { normalizeEvent } from "./normalize.js";
+import { addSource, cleanSourceName, listSources, registerConfiguredSources, resetSourceCounts, SOURCE_TYPES, type SourceType } from "./sources.js";
 import { checkNow, lastCleanCheck, latestReport, resetMonitor, startMonitor } from "./monitor.js";
 import { forgeRecords, hideTracks, runAttack, startTraffic, stopTraffic, trafficRunning } from "./simulate.js";
 import { resetStream, save, state } from "./state.js";
@@ -102,7 +103,8 @@ app.post("/api/ingest", (req, res) => {
   const body = req.body as unknown;
   const events = Array.isArray(body) ? body : Array.isArray((body as { events?: unknown })?.events) ? (body as { events: unknown[] }).events : [body];
   if (events.length > 500) return res.status(413).json({ error: "At most 500 events per request." });
-  const source = String(req.query.source ?? req.get("x-logseal-source") ?? "siem");
+  const source = cleanSourceName(String(req.query.source ?? req.get("x-logseal-source") ?? "siem"));
+  if (!source) return res.status(400).json({ error: "Source names use letters, digits, dot, dash or underscore (up to 40)." });
   const accepted: { index: number; seq: number; late?: true }[] = [];
   const duplicates: { index: number; seq: number }[] = [];
   const rejected: { index: number; error: string }[] = [];
@@ -111,7 +113,7 @@ app.post("/api/ingest", (req, res) => {
     if ("error" in n) return void rejected.push({ index, error: n.error });
     const seen = n.key ? delivered.get(n.key) : undefined;
     if (seen !== undefined) return void duplicates.push({ index, seq: seen });
-    const entry = recordEvent(n.entry, { detect: !n.late });
+    const entry = recordEvent(n.entry, { detect: !n.late, source: { name: source } });
     if (!entry) return void rejected.push({ index, error: "logging is stopped" });
     if (n.key) {
       delivered.set(n.key, entry.seq);
@@ -120,6 +122,17 @@ app.post("/api/ingest", (req, res) => {
     accepted.push(n.late ? { index, seq: entry.seq, late: true } : { index, seq: entry.seq });
   });
   res.status(accepted.length || duplicates.length ? 202 : 400).json({ accepted, duplicates, rejected });
+});
+
+// Log sources: each source, its type, status and last event.
+app.get("/api/sources", (_req, res) => res.json({ sources: listSources(trafficRunning()), ingestTokenRequired: Boolean(config.ingestToken) }));
+// Adds a source from the dashboard's wizard; it waits for its first event.
+app.post("/api/sources", (req, res) => {
+  const name = cleanSourceName(String(req.body?.name ?? ""));
+  const type = String(req.body?.type ?? "") as SourceType;
+  if (!name) return res.status(400).json({ error: "Use letters, digits, dot, dash or underscore (up to 40)." });
+  if (!SOURCE_TYPES.includes(type) || type === "simulator") return res.status(400).json({ error: "Unknown source type." });
+  res.status(201).json(addSource(name, type));
 });
 
 // Risk signals with no alert for their IP (signals of an alert are on the alert).
@@ -221,6 +234,7 @@ app.post("/api/reset", demoOnly, (_req, res) => {
   resetDetector();
   resetMonitor();
   delivered.clear();
+  resetSourceCounts();
   res.json({ reset: true });
 });
 
@@ -252,6 +266,7 @@ const server = app.listen(config.port, config.host, async () => {
     console.error("Check that `docker compose ps` shows registry-api running, then restart LogSeal.");
   }
   setInterval(() => void sealIfDue().catch((err) => console.error("Timed seal failed:", err.message)), 5000);
+  registerConfiguredSources();
   startIngest();
   startMonitor();
 });
