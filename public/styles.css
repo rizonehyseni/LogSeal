@@ -40,9 +40,6 @@ h2 { font-size: 15px; }
 }
 .brand { display: flex; align-items: center; gap: 14px; }
 .top-search { display: flex; align-items: center; gap: 8px; flex: 1 1 280px; max-width: 520px; min-width: 220px; height: 40px; padding: 0 4px 0 12px; border: 1px solid var(--line); border-radius: 8px; background: #0a0a0a; }
-.search-icon { position: relative; flex: 0 0 15px; width: 15px; height: 15px; }
-.search-icon::before { content: ""; position: absolute; width: 8px; height: 8px; top: 1px; left: 1px; border: 1.5px solid var(--muted); border-radius: 50%; }
-.search-icon::after { content: ""; position: absolute; width: 6px; height: 1.5px; top: 10px; left: 9px; background: var(--muted); transform: rotate(45deg); transform-origin: left center; }
 #log-filter { flex: 1; min-width: 0; height: 36px; padding: 0 4px; border: 0; outline: 0; background: transparent; color: var(--text); font: 13px var(--mono); }
 #log-filter::placeholder { color: #737373; }
 .top-search:focus-within { border-color: transparent; box-shadow: none; }
@@ -51,6 +48,7 @@ h2 { font-size: 15px; }
 .icon-button { width: 32px; height: 32px; flex: 0 0 32px; padding: 0; border: 0; box-shadow: none; background: transparent; }
 .icon-button:hover { background: transparent; }
 .icon-button:focus-visible { box-shadow: none; color: var(--accent); }
+.icon-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .icon-button.clear-filter { color: var(--muted); font-size: 23px; font-weight: 400; }
 .top-search .clear-filter { display: none; }
 .top-search.has-filter .submit-filter { display: none; }

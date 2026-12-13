@@ -15,7 +15,8 @@
     <form class="top-search" id="filter-form" role="search">
       <label class="sr-only" for="log-filter">Log filter expression</label>
       <input id="log-filter" type="text" enterkeyhint="search" placeholder="Search logs" title="Use case-insensitive regular expressions in field=pattern filters; join conditions with +, e.g. ip=^10\. + user=arta.*." autocomplete="off" spellcheck="false" />
-      <button class="icon-button submit-filter" type="submit" aria-label="Apply filter" title="Apply filter"><span class="search-icon" aria-hidden="true"></span></button>
+      <!-- Lucide Search icon, used under the ISC License: https://lucide.dev/icons/search -->
+      <button class="icon-button submit-filter" type="submit" aria-label="Apply filter" title="Apply filter"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg></button>
       <button class="icon-button clear-filter" id="clear-log-filter" type="button" aria-label="Clear filter" title="Clear filter" disabled>×</button>
       <span class="muted small" id="log-count" aria-live="polite"></span>
     </form>
