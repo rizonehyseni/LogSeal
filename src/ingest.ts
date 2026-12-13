@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { config } from "./config.js";
 import { recordEvent } from "./events.js";
+import { sshSource } from "./sources.js";
 import type { LogEntry } from "./logstore.js";
 
 // Reads real SSH login events and feeds them into LogSeal, next to the
@@ -30,7 +31,7 @@ export function parseSshLine(line: string): Fields | null {
 
 function handle(line: string): void {
   const fields = parseSshLine(line);
-  if (fields) recordEvent(fields);
+  if (fields) recordEvent(fields, { source: sshSource() ?? undefined });
 }
 
 /** Follows a file from its current end, like tail -F (handles truncation and rotation). */

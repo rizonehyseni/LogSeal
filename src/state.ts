@@ -42,6 +42,16 @@ export interface EvidenceLine {
   leaf: string;
 }
 
+// A risk signal from the correlation rules: always tied to one sealed log line.
+export interface RiskSignal {
+  kind: "login-after-brute-force" | "privileged-after-login" | "off-hours-login";
+  seq: number;
+  at: string;
+  ip: string;
+  user?: string;
+  text: string;
+}
+
 export interface AlertRecord {
   id: string; // STIX indicator id
   ip: string;
@@ -53,6 +63,8 @@ export interface AlertRecord {
   tarId?: string;
   tarVersion?: number;
   evidencePackage?: boolean; // captured to data/evidence/<id>.json
+  severity?: "high" | "critical"; // critical once the brute force succeeded
+  signals?: RiskSignal[];
   error?: string;
 }
 
@@ -62,6 +74,8 @@ export interface AppState {
   nextSeq: number;
   seals: SealRecord[];
   alerts: AlertRecord[];
+  signals?: RiskSignal[]; // signals with no alert for their IP (e.g. an off-hours login)
+  sources?: import("./sources.js").SourceRecord[]; // log sources and when each last sent an event
 }
 
 const empty = (): AppState => ({ profileTarId: null, streamTarId: null, nextSeq: 1, seals: [], alerts: [] });
@@ -85,6 +99,6 @@ export function save(): void {
 
 /** Starts a new stream: keeps the profile TAR, forgets logs, seals and alerts. */
 export function resetStream(): void {
-  state = { ...empty(), profileTarId: state.profileTarId };
+  state = { ...empty(), profileTarId: state.profileTarId, sources: state.sources }; // sources are setup, not log data
   save();
 }

@@ -1,4 +1,5 @@
 import express, { type NextFunction, type Request, type Response } from "express";
+import { timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import QRCode from "qrcode";
 import { resetDetector, verifyAlert } from "./alerts.js";
@@ -11,6 +12,9 @@ import { registry } from "./registry.js";
 import { ensureProfile, lastSealedSeq, sealIfDue, sealingPaused, sealPending, setSealingPaused } from "./sealer.js";
 import { startIngest } from "./ingest.js";
 import { auditHtml, buildAudit } from "./audit.js";
+import { recordEvent } from "./events.js";
+import { normalizeEvent } from "./normalize.js";
+import { addSource, cleanSourceName, listSources, registerConfiguredSources, resetSourceCounts, SOURCE_TYPES, type SourceType } from "./sources.js";
 import { checkNow, lastCleanCheck, latestReport, resetMonitor, startMonitor } from "./monitor.js";
 import { forgeRecords, hideTracks, runAttack, startTraffic, stopTraffic, trafficRunning } from "./simulate.js";
 import { resetStream, save, state } from "./state.js";
@@ -75,6 +79,64 @@ app.get("/api/seals", (_req, res) => {
 app.get("/api/alerts", (_req, res) => {
   res.json(state.alerts.map((a) => ({ ...a, explorerUrl: a.tarId ? explorerAddressUrl(a.tarId) : null })));
 });
+
+// SIEM input layer: events from Microsoft Sentinel, Splunk, Elastic or any JSON
+// source. One event, a list, or {"events": [...]}. Each is normalised and goes
+// through the same engine as the SSH reader: detection, batching, sealing.
+const loopback = ["127.0.0.1", "::1", "localhost"].includes(config.host);
+// Events already received, by delivery key: a SIEM that resends an event gets
+// the line it already has. Bounded; the oldest keys are forgotten first.
+const delivered = new Map<string, number>();
+const DELIVERED_MAX = 50_000;
+function ingestAllowed(req: Request): boolean {
+  if (!config.ingestToken) return loopback;
+  const given = Buffer.from((req.get("authorization") ?? "").replace(/^Bearer\s+/i, ""));
+  const want = Buffer.from(config.ingestToken);
+  return given.length === want.length && timingSafeEqual(given, want);
+}
+app.post("/api/ingest", (req, res) => {
+  if (!ingestAllowed(req)) {
+    return res.status(config.ingestToken ? 401 : 403).json({
+      error: config.ingestToken ? "Missing or wrong token (Authorization: Bearer <INGEST_TOKEN>)." : "Set INGEST_TOKEN to accept events while LogSeal listens on the network.",
+    });
+  }
+  const body = req.body as unknown;
+  const events = Array.isArray(body) ? body : Array.isArray((body as { events?: unknown })?.events) ? (body as { events: unknown[] }).events : [body];
+  if (events.length > 500) return res.status(413).json({ error: "At most 500 events per request." });
+  const source = cleanSourceName(String(req.query.source ?? req.get("x-logseal-source") ?? "siem"));
+  if (!source) return res.status(400).json({ error: "Source names use letters, digits, dot, dash or underscore (up to 40)." });
+  const accepted: { index: number; seq: number; late?: true }[] = [];
+  const duplicates: { index: number; seq: number }[] = [];
+  const rejected: { index: number; error: string }[] = [];
+  events.forEach((raw, index) => {
+    const n = normalizeEvent(raw, source);
+    if ("error" in n) return void rejected.push({ index, error: n.error });
+    const seen = n.key ? delivered.get(n.key) : undefined;
+    if (seen !== undefined) return void duplicates.push({ index, seq: seen });
+    const entry = recordEvent(n.entry, { detect: !n.late, source: { name: source } });
+    if (!entry) return void rejected.push({ index, error: "logging is stopped" });
+    if (n.key) {
+      delivered.set(n.key, entry.seq);
+      if (delivered.size > DELIVERED_MAX) delivered.delete(delivered.keys().next().value!);
+    }
+    accepted.push(n.late ? { index, seq: entry.seq, late: true } : { index, seq: entry.seq });
+  });
+  res.status(accepted.length || duplicates.length ? 202 : 400).json({ accepted, duplicates, rejected });
+});
+
+// Log sources: each source, its type, status and last event.
+app.get("/api/sources", (_req, res) => res.json({ sources: listSources(trafficRunning()), ingestTokenRequired: Boolean(config.ingestToken) }));
+// Adds a source from the dashboard's wizard; it waits for its first event.
+app.post("/api/sources", (req, res) => {
+  const name = cleanSourceName(String(req.body?.name ?? ""));
+  const type = String(req.body?.type ?? "") as SourceType;
+  if (!name) return res.status(400).json({ error: "Use letters, digits, dot, dash or underscore (up to 40)." });
+  if (!SOURCE_TYPES.includes(type) || type === "simulator") return res.status(400).json({ error: "Unknown source type." });
+  res.status(201).json(addSource(name, type));
+});
+
+// Risk signals with no alert for their IP (signals of an alert are on the alert).
+app.get("/api/signals", (_req, res) => res.json(state.signals ?? []));
 
 app.post("/api/verify", wrap(async (_req, res) => res.json(await checkNow())));
 // Result of the latest check, manual or automatic.
@@ -171,6 +233,8 @@ app.post("/api/reset", demoOnly, (_req, res) => {
   resetStream();
   resetDetector();
   resetMonitor();
+  delivered.clear();
+  resetSourceCounts();
   res.json({ reset: true });
 });
 
@@ -202,6 +266,7 @@ const server = app.listen(config.port, config.host, async () => {
     console.error("Check that `docker compose ps` shows registry-api running, then restart LogSeal.");
   }
   setInterval(() => void sealIfDue().catch((err) => console.error("Timed seal failed:", err.message)), 5000);
+  registerConfiguredSources();
   startIngest();
   startMonitor();
 });

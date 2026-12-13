@@ -31,12 +31,18 @@ export const config = {
   gapGraceMs: Number(env.GAP_GRACE_SECONDS ?? 15) * 1000,
   // The server re-checks the stream against the chain this often. 0 turns it off.
   verifyIntervalMs: Number(env.VERIFY_INTERVAL_SECONDS ?? 15) * 1000,
+  // Token for POST /api/ingest (events from a SIEM or log pipeline). Unset: the
+  // endpoint works only while LogSeal listens on this machine alone.
+  ingestToken: env.INGEST_TOKEN || null,
   // Integrity findings and threat alerts are POSTed here as JSON (Slack or
   // Teams incoming webhook, SIEM HTTP collector). Unset: no webhook.
   webhookUrl: env.ALERT_WEBHOOK_URL || null,
   // Shared indicators expire after this many days (STIX valid_until), so
   // partners stop acting on an old IP.
   indicatorValidDays: Number(env.INDICATOR_VALID_DAYS ?? 30),
+  // Working hours for the off-hours login signal, local time of the server,
+  // e.g. "6-22". A successful login outside them is a risk signal.
+  workHours: (env.WORK_HOURS ?? "6-22").split("-").map(Number) as [number, number],
   // Brute-force rule: this many failed logins from one IP within the window.
   bruteForceThreshold: Number(env.BRUTE_FORCE_THRESHOLD ?? 5),
   bruteForceWindowMs: Number(env.BRUTE_FORCE_WINDOW_SECONDS ?? 60) * 1000,

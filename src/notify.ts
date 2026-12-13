@@ -1,7 +1,7 @@
 import { config } from "./config.js";
 
 export interface Notification {
-  type: "integrity.violation" | "threat.alert";
+  type: "integrity.violation" | "threat.alert" | "threat.signal";
   // One line a person can read. Slack and Teams incoming webhooks show this field.
   text: string;
   [key: string]: unknown;

@@ -24,7 +24,7 @@ const routine = [
 
 export const ATTACKER_IP = "203.0.113.66";
 
-const write = recordEvent;
+const write = (fields: Parameters<typeof recordEvent>[0]) => recordEvent(fields, { source: { name: "simulator", type: "simulator" } });
 
 let timer: NodeJS.Timeout | null = null;
 
