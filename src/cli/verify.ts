@@ -11,7 +11,7 @@ if (!report.streamTarId) {
 console.log(`Stream TAR ${report.streamTarId}`);
 console.log(`On-chain versions: ${report.onChainVersions}\n`);
 for (const b of report.batches) {
-  const range = b.firstSeq === null ? "unknown lines" : `lines ${b.firstSeq}-${b.lastSeq}`;
+  const range = b.heartbeat ? "heartbeat" : b.firstSeq === null ? "unknown lines" : `lines ${b.firstSeq}-${b.lastSeq}`;
   console.log(`v${b.version}  ${range.padEnd(14)}  ${b.status.toUpperCase()}`);
   if (b.status === "record-altered") {
     console.log(`     stored record ${b.registryChecksum ?? "missing"}`);
