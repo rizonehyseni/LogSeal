@@ -49,15 +49,22 @@ export function explorerAddressUrl(tarId: string): string {
 export async function anchorTimes(tarId: string): Promise<Map<number, number> | null> {
   try {
     const events = await contractFor(tarId).queryFilter("Updated", 0, "latest");
-    const blockTime = new Map<number, number>();
+    const blockNumbers = [...new Set(events.map((event) => event.blockNumber))];
+    const blocks = new Map<number, number>();
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(12, blockNumbers.length) }, async () => {
+      for (;;) {
+        const index = next++;
+        if (index >= blockNumbers.length) return;
+        const blockNumber = blockNumbers[index]!;
+        const block = await provider.getBlock(blockNumber);
+        blocks.set(blockNumber, (block?.timestamp ?? 0) * 1000);
+      }
+    }));
     const times = new Map<number, number>();
     for (const ev of events) {
       if (!("args" in ev)) continue;
-      if (!blockTime.has(ev.blockNumber)) {
-        const block = await provider.getBlock(ev.blockNumber);
-        blockTime.set(ev.blockNumber, (block?.timestamp ?? 0) * 1000);
-      }
-      times.set(Number(ev.args.version) + 1, blockTime.get(ev.blockNumber)!);
+      times.set(Number(ev.args.version) + 1, blocks.get(ev.blockNumber)!);
     }
     return times;
   } catch {
