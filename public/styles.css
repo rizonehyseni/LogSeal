@@ -477,6 +477,7 @@ html { scroll-padding-top: 16px; }
 body, .top, .grid, .integrity, .control-bar, .page-view { transition: margin-left 0.18s ease, left 0.18s ease; }
 .page-view { display: none; }
 .page-view.active { display: block; }
+[hidden] { display: none !important; }
 .page-view:not(#page-overview) { margin-left: var(--sidebar-width); padding: 20px 24px 48px; }
 .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin: 0 0 22px; }
 .page-heading h2 { margin: 0 0 4px; font-size: 25px; }

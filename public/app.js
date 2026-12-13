@@ -758,9 +758,7 @@ function renderTimeline(logs = lastLogs, seals = lastSeals) {
   const W = Math.max(320, host.clientWidth);
   const H = host.clientHeight || 168; // shorter on small screens, set in CSS
   const pad = { l: 36, r: 10, t: 10, b: 22 };
-  const trackH = 26;
-  const plotBottom = H - pad.b - trackH - 8;
-  const trackY = H - pad.b - trackH / 2;
+  const plotBottom = H - pad.b - 8;
 
   const end = Math.ceil(Date.now() / BUCKET_MS) * BUCKET_MS;
   const start = end - WINDOW_MS;
@@ -825,58 +823,6 @@ function renderTimeline(logs = lastLogs, seals = lastSeals) {
       "aria-label": `Show events from ${time(new Date(from).toISOString())} to ${time(new Date(from + BUCKET_MS).toISOString())}`,
       "data-action": "time-range", "data-from": from, "data-to": from + BUCKET_MS,
       "data-tip": `${time(new Date(from).toISOString())}–${time(new Date(from + BUCKET_MS).toISOString())}|${fail[i]} failed logins|${other[i]} other events` }, svg);
-  }
-
-  // Seal track: one marker per sealed batch
-  svgEl("line", { x1: pad.l, x2: W - pad.r, y1: trackY, y2: trackY, class: "grid" }, svg);
-  const byVersion = new Map((report?.batches ?? []).map((b) => [b.version, b]));
-  const sealTime = new Map(seals.map((s) => [s.version, Date.parse(s.sealedAt)]));
-  // Seals closer together than a marker's width are drawn as one marker with
-  // a count. It takes the worst status in the group, so tampering always shows.
-  const marks = [];
-  for (const s of seals) {
-    const t = sealTime.get(s.version);
-    if (!(t >= start && t <= end + BUCKET_MS)) continue;
-    const b = byVersion.get(s.version);
-    const state = !b ? "pending" : b.status === "intact" ? "ok" : "bad";
-    const heartbeat = s.count === 0;
-    const what = heartbeat ? "Heartbeat, no new lines" : s.firstSeq === s.lastSeq ? `Line ${s.firstSeq}` : `Lines ${s.firstSeq}–${s.lastSeq}`;
-    const verdictText = !b ? "not verified yet" : b.status === "intact" ? "matches the chain" : b.status === "tampered" ? "lines changed" : "record rewritten";
-    marks.push({ s, t, cx: x(t), state, heartbeat, what, verdictText });
-  }
-  marks.sort((a, b) => a.cx - b.cx);
-  const groups = [];
-  for (const m of marks) {
-    const g = groups.at(-1);
-    if (g && m.cx - g[0].cx < 14) g.push(m);
-    else groups.push([m]);
-  }
-  const rank = { bad: 2, pending: 1, ok: 0 };
-  for (const g of groups) {
-    if (g.length === 1) {
-      const m = g[0];
-      svgEl("circle", { cx: m.cx, cy: trackY, r: m.heartbeat ? 3.5 : 9, class: `seal ${m.state}${m.heartbeat ? " heartbeat" : ""}` }, svg);
-      if (!m.heartbeat) {
-        const count = svgEl("text", { x: m.cx, y: trackY + 3.5, class: "seal-count", "text-anchor": "middle" }, svg);
-        count.textContent = m.s.count;
-      }
-      svgEl("circle", { cx: m.cx, cy: trackY, r: 12, class: "hit chart-hit", tabindex: 0, role: "button", "data-action": "show-batch", "data-version": m.s.version,
-        "aria-label": `Inspect batch v${m.s.version}`,
-        "data-tip": `Batch v${m.s.version}, ${time(m.s.sealedAt)}|${m.what}|${m.verdictText}` }, svg);
-      continue;
-    }
-    const cx = g.reduce((n, m) => n + m.cx, 0) / g.length;
-    const state = g.reduce((w, m) => (rank[m.state] > rank[w] ? m.state : w), "ok");
-    svgEl("circle", { cx, cy: trackY, r: 8, class: `seal cluster ${state}` }, svg);
-    const lineCount = g.reduce((sum, m) => sum + m.s.count, 0);
-    const n = svgEl("text", { x: cx, y: trackY + 3.5, class: "cluster-n", "text-anchor": "middle" }, svg);
-    n.textContent = lineCount || g.length;
-    const rows = g.slice(0, 6).map((m) => `v${m.s.version}: ${m.what.replace("Heartbeat, no new lines", "heartbeat")}, ${m.verdictText}`);
-    rows.unshift(`${lineCount} log lines across ${g.length} batches`);
-    if (g.length > 6) rows.push(`and ${g.length - 6} more`);
-    svgEl("circle", { cx, cy: trackY, r: 14, class: "hit chart-hit", tabindex: 0, role: "button", "data-action": "show-batch-group", "data-versions": g.map((m) => m.s.version).join(","),
-      "aria-label": `Inspect ${g.length} batches`,
-      "data-tip": `${g.length} batches, ${time(g[0].s.sealedAt)}–${time(g.at(-1).s.sealedAt)}|${rows.join("|")}` }, svg);
   }
 
   host.replaceChildren(svg);
