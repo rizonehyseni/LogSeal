@@ -118,7 +118,7 @@ function renderLogs(logs) {
     ? `<button class="filter-chip" id="clear-filter" title="Show all lines"><span class="mono">${esc(ipFilter)}</span> ${plural(logRows.length, "line")} <span aria-hidden="true">×</span></button>`
     : `${logs.length} lines`;
   if (logs.length === 0 && deletedRows.length === 0) {
-    $("log-rows").innerHTML = `<tr class="empty"><td colspan="7"><div class="empty-state"><img src="logo.svg" alt="" width="120" /><span>No log lines yet. Start traffic to begin.</span></div></td></tr>`;
+    $("log-rows").innerHTML = `<tr class="empty"><td colspan="7"><div class="empty-state"><img src="favicon.svg" alt="" width="96" /><span>No log lines yet. Start traffic to begin.</span></div></td></tr>`;
     return;
   }
   // Show each deleted line where it used to be: before the first remaining
@@ -175,7 +175,7 @@ function renderSeals(seals) {
           <span><span>${s.heartbeat || s.count === 0 ? "Heartbeat, no new lines" : s.firstSeq === s.lastSeq ? `Line ${s.firstSeq}` : `Lines ${s.firstSeq}–${s.lastSeq}`}</span><br><span class="sum" title="${esc(s.checksum)}">${short(s.checksum.toLowerCase(), 14)}</span></span>
           <span class="state ${b ? (bad ? "bad" : "ok") : ""}">${state}</span>${link}</li>`;
       })
-      .join("") || `<li class="empty-li"><div class="empty-state"><img src="logo.svg" alt="" width="64" /><span>Nothing sealed yet.</span></div></li>`;
+      .join("") || `<li class="empty-li"><div class="empty-state"><img src="favicon.svg" alt="" width="56" /><span>Nothing sealed yet.</span></div></li>`;
 }
 
 
@@ -250,7 +250,7 @@ function renderFindings(findings) {
         <td>${esc(f.type)}</td><td class="mono">${esc(f.where)}</td><td class="muted">${esc(f.detail)}</td></tr>`).join("")}</tbody>
     </table>
     <p class="muted small">Click a line finding to show that line in the security log.</p>`
-    : `${head}<div class="empty-state"><img src="logo.svg" alt="" width="64" /><span>No findings. Every sealed line matches its on-chain checksum.</span></div>`;
+    : `${head}<div class="empty-state"><img src="favicon.svg" alt="" width="56" /><span>No findings. Every sealed line matches its on-chain checksum.</span></div>`;
 }
 
 function openFindings() {
@@ -263,7 +263,7 @@ function closeFindings() {
 }
 
 function renderAlerts(alerts) {
-  if (!alerts.length) return ($("alerts").innerHTML = `<div class="empty-state"><img src="logo.svg" alt="" width="64" /><span>No alerts.</span></div>`);
+  if (!alerts.length) return ($("alerts").innerHTML = `<div class="empty-state"><img src="favicon.svg" alt="" width="56" /><span>No alerts.</span></div>`);
   $("alerts").innerHTML = alerts
     .slice()
     .reverse()
