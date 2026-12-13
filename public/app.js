@@ -31,7 +31,8 @@ const isFresh = (version) => (freshUntil.get(version) ?? 0) > Date.now();
 
 function renderStatus() {
   if (!status) return;
-  $("stream").textContent = status.logSource ? `${status.stream}, reading ${status.logSource}` : status.stream;
+  $("stream").textContent = status.stream;
+  $("stream").title = status.logSource ? `Log stream ${status.stream}, reading ${status.logSource}` : `Log stream ${status.stream}, simulated events`;
   const svc = (name, up) => `<span class="svc ${up ? "up" : ""}">${name}</span>`;
   $("services").innerHTML =
     svc("Registry API", status.registry.up) +
@@ -274,6 +275,163 @@ async function showProof(seq) {
   }
 }
 
+// ---------- activity timeline (live, last 5 minutes) ----------
+
+const WINDOW_MS = 5 * 60 * 1000;
+const BUCKET_MS = 10 * 1000;
+const NS = "http://www.w3.org/2000/svg";
+let lastLogs = [];
+let lastSeals = [];
+
+function svgEl(tag, attrs, parent) {
+  const el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  if (parent) parent.appendChild(el);
+  return el;
+}
+
+const hhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" });
+
+function renderTimeline(logs = lastLogs, seals = lastSeals) {
+  lastLogs = logs;
+  lastSeals = seals;
+  const host = $("timeline");
+  const W = Math.max(320, host.clientWidth);
+  const H = 168;
+  const pad = { l: 36, r: 10, t: 10, b: 22 };
+  const trackH = 26;
+  const plotBottom = H - pad.b - trackH - 8;
+  const trackY = H - pad.b - trackH / 2;
+
+  const end = Math.ceil(Date.now() / BUCKET_MS) * BUCKET_MS;
+  const start = end - WINDOW_MS;
+  const n = WINDOW_MS / BUCKET_MS;
+  const x = (t) => pad.l + ((t - start) / WINDOW_MS) * (W - pad.l - pad.r);
+
+  const fail = new Array(n).fill(0);
+  const other = new Array(n).fill(0);
+  for (const l of logs) {
+    const t = Date.parse(l.ts);
+    if (!(t >= start && t < end)) continue;
+    const i = Math.floor((t - start) / BUCKET_MS);
+    if (l.outcome === "failure") fail[i]++;
+    else other[i]++;
+  }
+  const peak = Math.max(...fail.map((f, i) => f + other[i]));
+  const yMax = Math.max(4, Math.ceil(peak / 2) * 2);
+  const y = (v) => plotBottom - (v / yMax) * (plotBottom - pad.t);
+
+  const svg = svgEl("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img",
+    "aria-label": `Events per 10 seconds over the last 5 minutes; ${fail.reduce((a, b) => a + b, 0)} failed logins` });
+
+  // Recessive grid and axis
+  for (const v of [yMax / 2, yMax]) {
+    svgEl("line", { x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v), class: "grid" }, svg);
+    const t = svgEl("text", { x: pad.l - 8, y: y(v) + 4, class: "tick", "text-anchor": "end" }, svg);
+    t.textContent = String(v);
+  }
+  svgEl("line", { x1: pad.l, x2: W - pad.r, y1: plotBottom, y2: plotBottom, class: "axis" }, svg);
+  const zero = svgEl("text", { x: pad.l - 8, y: plotBottom + 4, class: "tick", "text-anchor": "end" }, svg);
+  zero.textContent = "0";
+  for (let t = Math.ceil(start / 60000) * 60000; t <= end; t += 60000) {
+    const lbl = svgEl("text", { x: x(t), y: H - 6, class: "tick", "text-anchor": "middle" }, svg);
+    lbl.textContent = hhmm(t);
+  }
+
+  // Columns: failed logins at the baseline so an attack shows as a red spike
+  const slot = (W - pad.l - pad.r) / n;
+  const bw = Math.min(24, slot - 4);
+  for (let i = 0; i < n; i++) {
+    const cx = pad.l + i * slot + (slot - bw) / 2;
+    const total = fail[i] + other[i];
+    if (total > 0) {
+      const segs = [
+        { v: fail[i], cls: "bar fail" },
+        { v: other[i], cls: "bar other" },
+      ].filter((s) => s.v > 0);
+      let base = 0;
+      segs.forEach((sg, k) => {
+        const top = y(base + sg.v);
+        const bottom = y(base) - (k > 0 ? 2 : 0); // 2px surface gap between segments
+        const h = Math.max(1, bottom - top);
+        const last = k === segs.length - 1;
+        const r = last ? Math.min(4, h, bw / 2) : 0; // rounded data-end, square at the baseline
+        svgEl("path", { class: sg.cls, d: `M${cx},${bottom}V${top + r}Q${cx},${top} ${cx + r},${top}H${cx + bw - r}Q${cx + bw},${top} ${cx + bw},${top + r}V${bottom}Z` }, svg);
+        base += sg.v;
+      });
+    }
+    // Hit area: the whole slot, taller than the mark
+    const from = start + i * BUCKET_MS;
+    svgEl("rect", { x: pad.l + i * slot, y: pad.t, width: slot, height: plotBottom - pad.t, class: "hit", tabindex: total ? 0 : -1,
+      "data-tip": `${time(new Date(from).toISOString())}–${time(new Date(from + BUCKET_MS).toISOString())}|${fail[i]} failed logins|${other[i]} other events` }, svg);
+  }
+
+  // Seal track: one marker per sealed batch, gaps where sealing stopped
+  svgEl("line", { x1: pad.l, x2: W - pad.r, y1: trackY, y2: trackY, class: "grid" }, svg);
+  const byVersion = new Map((report?.batches ?? []).map((b) => [b.version, b]));
+  const sealTime = new Map(seals.map((s) => [s.version, Date.parse(s.sealedAt)]));
+  for (const g of report?.gaps ?? []) {
+    const a = sealTime.get(g.afterVersion);
+    const b = g.beforeVersion === null ? Date.now() : sealTime.get(g.beforeVersion);
+    if (a === undefined || b === undefined || b < start) continue;
+    const x1 = x(Math.max(a, start));
+    const x2 = x(Math.min(b, end));
+    svgEl("rect", { x: x1, y: trackY - 9, width: Math.max(2, x2 - x1), height: 18, rx: 4, class: "gap",
+      "data-tip": `No seals for ${g.seconds} s|Logging was switched off` }, svg);
+    if (x2 - x1 > 90) {
+      const lbl = svgEl("text", { x: (x1 + x2) / 2, y: trackY + 4, class: "gap-label", "text-anchor": "middle" }, svg);
+      lbl.textContent = `No seals, ${g.seconds} s`;
+    }
+  }
+  for (const s of seals) {
+    const t = sealTime.get(s.version);
+    if (!(t >= start && t <= end + BUCKET_MS)) continue;
+    const b = byVersion.get(s.version);
+    const state = !b ? "pending" : b.status === "intact" ? "ok" : "bad";
+    const heartbeat = s.count === 0;
+    const what = heartbeat ? "Heartbeat, no new lines" : s.firstSeq === s.lastSeq ? `Line ${s.firstSeq}` : `Lines ${s.firstSeq}–${s.lastSeq}`;
+    const verdictText = !b ? "not verified yet" : b.status === "intact" ? "matches the chain" : b.status === "tampered" ? "lines changed" : "record rewritten";
+    svgEl("circle", { cx: x(t), cy: trackY, r: heartbeat ? 3.5 : 5, class: `seal ${state}${heartbeat ? " heartbeat" : ""}` }, svg);
+    svgEl("circle", { cx: x(t), cy: trackY, r: 12, class: "hit", tabindex: 0,
+      "data-tip": `Batch v${s.version}, ${time(s.sealedAt)}|${what}|${verdictText}` }, svg);
+  }
+
+  host.replaceChildren(svg);
+}
+
+// One tooltip for the chart; text only, never HTML
+function showTip(target, clientX, clientY) {
+  const tip = $("chart-tip");
+  const [head, ...rows] = target.dataset.tip.split("|");
+  tip.replaceChildren();
+  const h = document.createElement("strong");
+  h.textContent = head;
+  tip.appendChild(h);
+  for (const r of rows) {
+    const d = document.createElement("div");
+    d.textContent = r;
+    tip.appendChild(d);
+  }
+  tip.hidden = false;
+  const box = $("timeline").getBoundingClientRect();
+  tip.style.left = `${Math.min(clientX - box.left + 14, box.width - 200)}px`;
+  tip.style.top = `${clientY - box.top + 8}px`;
+}
+$("timeline").addEventListener("pointermove", (e) => {
+  const t = e.target.closest("[data-tip]");
+  if (t) showTip(t, e.clientX, e.clientY);
+  else $("chart-tip").hidden = true;
+});
+$("timeline").addEventListener("pointerleave", () => ($("chart-tip").hidden = true));
+$("timeline").addEventListener("focusin", (e) => {
+  const t = e.target.closest("[data-tip]");
+  if (!t) return;
+  const r = t.getBoundingClientRect();
+  showTip(t, r.left + r.width / 2, r.top);
+});
+$("timeline").addEventListener("focusout", () => ($("chart-tip").hidden = true));
+window.addEventListener("resize", () => renderTimeline());
+
 // ---------- data ----------
 
 async function refresh() {
@@ -286,6 +444,7 @@ async function refresh() {
     sealCount = seals.length;
     renderLogs(logs);
     renderSeals(seals);
+    renderTimeline(logs, seals);
     renderAlerts(alerts);
     renderVerdict();
   } catch (err) {

@@ -1,3 +1,4 @@
+import os from "node:os";
 import path from "node:path";
 
 const env = process.env;
@@ -32,7 +33,9 @@ export const config = {
   bruteForceThreshold: Number(env.BRUTE_FORCE_THRESHOLD ?? 5),
   bruteForceWindowMs: Number(env.BRUTE_FORCE_WINDOW_SECONDS ?? 60) * 1000,
   dataDir: path.resolve(env.DATA_DIR ?? "data"),
-  streamName: env.STREAM_NAME ?? "acme-portal/auth.log",
+  // Name of the sealed log stream, written into every batch. Real SSH logs are
+  // named after this machine; the simulator alone is "demo/auth.log".
+  streamName: env.STREAM_NAME ?? (env.LOG_SOURCE ? `${os.hostname()}/ssh` : "demo/auth.log"),
   // Real SSH logins: a log file sshd writes to (e.g. /var/log/auth.log), or
   // "journald" for the systemd journal. Unset: simulated events only.
   logSource: env.LOG_SOURCE || null,
