@@ -173,6 +173,37 @@ function renderLogs(logs) {
     .join("");
 }
 
+// Top sources: the IPs with the most failed logins, then the most events.
+// Same colours as the activity chart: red failed logins, grey other events.
+function renderSources(logs) {
+  const by = new Map();
+  for (const l of logs) {
+    const s = by.get(l.ip) ?? { ip: l.ip, failed: 0, other: 0 };
+    if (l.outcome === "failure") s.failed += 1;
+    else s.other += 1;
+    by.set(l.ip, s);
+  }
+  const top = [...by.values()].sort((a, b) => b.failed - a.failed || b.failed + b.other - (a.failed + a.other)).slice(0, 5);
+  if (!top.length) {
+    $("top-ips").innerHTML = `<li class="empty-li"><div class="empty-state"><img src="favicon.svg" alt="" width="56" /><span>No sources yet.</span></div></li>`;
+    return;
+  }
+  const max = Math.max(...top.map((s) => s.failed + s.other));
+  $("top-ips").innerHTML = top
+    .map((s) => {
+      const total = s.failed + s.other;
+      const pct = (n) => ((n / max) * 100).toFixed(1);
+      const label = [s.failed ? `${s.failed} failed` : "", s.other ? `${s.other} other` : ""].filter(Boolean).join(", ");
+      return `<li class="${filterQuery === `ip=${s.ip}` ? "active" : ""}">
+        <button class="src" data-ip="${esc(s.ip)}" title="Show only ${esc(s.ip)} in the security log">
+          <span class="src-head"><span class="mono">${esc(s.ip)}</span>${alertIps.has(s.ip) ? `<span class="sev high">Alert</span>` : ""}<span class="src-n">${total}</span></span>
+          <span class="src-bar" role="img" aria-label="${esc(label)}"><i class="fail" style="width:${pct(s.failed)}%"></i><i class="other" style="width:${pct(s.other)}%"></i></span>
+        </button>
+      </li>`;
+    })
+    .join("");
+}
+
 function renderSeals(seals) {
   const byVersion = new Map((report?.batches ?? []).map((b) => [b.version, b]));
   // Heartbeats are shown in the activity chart; the list keeps batches of lines.
@@ -531,6 +562,7 @@ async function refresh() {
     renderLogs(logs);
     renderSeals(seals);
     renderTimeline(logs, seals);
+    renderSources(logs);
     renderAlerts(alerts);
     renderVerdict();
   } catch (err) {
@@ -639,6 +671,10 @@ function jumpToLine(seq) {
   refresh().then(() => document.querySelector(`#log-rows tr[data-seq="${seq}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
 }
 
+$("top-ips").addEventListener("click", (e) => {
+  const ip = e.target.closest("[data-ip]")?.dataset.ip;
+  if (ip) setIpFilter(filterQuery === `ip=${ip}` ? null : ip);
+});
 $("alerts").addEventListener("click", (e) => {
   const ip = e.target.closest("[data-ip]")?.dataset.ip;
   if (ip) setIpFilter(filterQuery === `ip=${ip}` ? null : ip);
