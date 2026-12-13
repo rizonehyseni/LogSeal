@@ -27,6 +27,49 @@ const PROFILE = {
 };
 
 const startedAt = Date.now();
+let consecutiveSealFailures = 0;
+let nextSealRetryAt = 0;
+let lastSealError: string | null = null;
+let lastSealFailureAt: string | null = null;
+
+export function sealingHealth() {
+  return {
+    lastSealError,
+    lastSealFailureAt,
+    nextSealRetryAt: nextSealRetryAt ? new Date(nextSealRetryAt).toISOString() : null,
+    retryInMs: Math.max(0, nextSealRetryAt - Date.now()),
+    consecutiveSealFailures,
+  };
+}
+
+function noteSealSuccess(): void {
+  consecutiveSealFailures = 0;
+  nextSealRetryAt = 0;
+  lastSealError = null;
+  lastSealFailureAt = null;
+}
+
+function noteSealFailure(err: unknown): void {
+  consecutiveSealFailures += 1;
+  const base = Math.min(60_000, 1_000 * 2 ** Math.min(consecutiveSealFailures - 1, 6));
+  nextSealRetryAt = Date.now() + Math.floor(base * (0.75 + Math.random() * 0.25));
+  lastSealFailureAt = new Date().toISOString();
+  lastSealError = err instanceof Error ? err.message.slice(0, 240) : String(err).slice(0, 240);
+  console.error(`Sealing failed; retry scheduled in ${nextSealRetryAt - Date.now()} ms: ${lastSealError}`);
+}
+
+function trackedSeal<T extends SealRecord | null>(operation: Promise<T>): Promise<T> {
+  return operation.then(
+    (record) => {
+      if (record) noteSealSuccess();
+      return record;
+    },
+    (err) => {
+      noteSealFailure(err);
+      throw err;
+    },
+  );
+}
 
 export async function ensureProfile(): Promise<string> {
   if (state.profileTarId) return state.profileTarId;
@@ -55,6 +98,7 @@ export function setSealingPaused(value: boolean): void {
  */
 export async function sealIfDue(now = Date.now()): Promise<void> {
   if (config.sealIntervalMs <= 0 || paused) return;
+  if (nextSealRetryAt > now) return;
   const unsealed = readAll().filter((e) => e.seq > lastSealedSeq());
   const oldest = unsealed
     .reduce<number | null>((min, e) => {
@@ -72,7 +116,7 @@ export async function sealIfDue(now = Date.now()): Promise<void> {
     await sealing;
     return sealIfDue(now);
   }
-  sealing = sealBatch([], true).finally(() => { sealing = null; });
+  sealing = trackedSeal(sealBatch([], true)).finally(() => { sealing = null; });
   await sealing;
 }
 
@@ -83,9 +127,10 @@ let sealing: Promise<SealRecord | null> | null = null;
  * partial batch (used before sending an alert, so its evidence is on-chain).
  */
 export function sealPending(force = false): Promise<SealRecord | null> {
+  if (!force && nextSealRetryAt > Date.now()) return Promise.resolve(null);
   // One sealing run at a time; callers share the run in progress.
   if (sealing) return sealing.then(() => sealPending(force));
-  sealing = run(force).finally(() => {
+  sealing = trackedSeal(run(force)).finally(() => {
     sealing = null;
   });
   return sealing;
