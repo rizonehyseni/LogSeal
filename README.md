@@ -73,6 +73,8 @@ With the Docker stack running:
 npm test
 ```
 
+Stop LogSeal (`npm start`) before running the tests: DCAP.Web accepts one registration at a time, and the tests and a running LogSeal would write to it at once.
+
 The tests seal real batches through the Registry API, tamper with the log in each way the verifier knows (modified, deleted, inserted, reordered and damaged lines, a forged copy of a record, an edited proof file) and check that each one is reported. They are skipped when the Registry is not reachable.
 
 ### Real SSH logins

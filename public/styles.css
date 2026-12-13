@@ -1,3 +1,9 @@
+@font-face {
+  font-family: "Syne";
+  src: url("fonts/syne-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+} /* Syne, SIL Open Font License 1.1: fonts/Syne-OFL.txt */
 :root {
   --bg: #000000;
   --panel: #0a0a0a;
@@ -31,7 +37,7 @@ h2 { font-size: 15px; }
   padding: 16px 24px; border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; align-items: center; gap: 14px; }
-.stream { color: var(--muted); font-family: var(--mono); font-size: 13px; max-width: 36vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stream { color: var(--muted); font-family: var(--mono); font-size: 13px; font-weight: 400; margin-left: 8px; }
 .services { display: flex; gap: 14px; font-size: 13px; color: var(--muted); }
 .top-right { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; font-size: 13px; }
 .svc::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--bad); }
@@ -221,3 +227,8 @@ body.with-demo-bar .table-wrap { max-height: calc(100vh - 530px); }
 .sev { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; border: 1px solid; }
 .sev.critical { color: #ff7b72; border-color: rgba(248, 81, 73, 0.45); background: rgba(248, 81, 73, 0.08); }
 .sev.high { color: #e3b341; border-color: rgba(210, 153, 34, 0.45); background: rgba(210, 153, 34, 0.08); }
+
+/* Headings and headline numbers in Syne, the logo's typeface */
+h2, .stat .v { font-family: "Syne", var(--sans); font-weight: 700; }
+h2 { font-size: 17px; letter-spacing: 0; }
+.stat .v { font-size: 26px; }

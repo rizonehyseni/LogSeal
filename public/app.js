@@ -129,8 +129,10 @@ function renderLogs(logs) {
 
 function renderSeals(seals) {
   const byVersion = new Map((report?.batches ?? []).map((b) => [b.version, b]));
+  // Heartbeats are shown in the activity chart; the list keeps batches of lines.
+  const lineSeals = seals.filter((s) => s.count > 0);
   $("seals").innerHTML =
-    seals
+    lineSeals
       .slice()
       .reverse()
       .map((s) => {

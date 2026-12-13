@@ -110,8 +110,9 @@ async function sealBatch(entries: ReturnType<typeof readAll>, heartbeat = false)
     "@type": "SealedLogBatch",
     stream: config.streamName,
     batch: (previous?.version ?? 0) + 1,
-    // A heartbeat covers no lines: firstSeq is one past lastSeq.
-    firstSeq: isHeartbeat ? lastSealedSeq() + 1 : entries[0].seq,
+    // A heartbeat covers no lines; it repeats the last sealed sequence number
+    // and the verifier skips its range.
+    firstSeq: isHeartbeat ? lastSealedSeq() : entries[0].seq,
     lastSeq: isHeartbeat ? lastSealedSeq() : entries.at(-1)!.seq,
     count: entries.length,
     leafAlgorithm: "sha256-jcs",
