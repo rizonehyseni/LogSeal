@@ -1,4 +1,7 @@
-<img src="docs/logo.svg" alt="" width="110" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-lockup-dark.svg" />
+  <img src="docs/logo-lockup.svg" alt="LogSeal" width="320" />
+</picture>
 
 # LogSeal
 
