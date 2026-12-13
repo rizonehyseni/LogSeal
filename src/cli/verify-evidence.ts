@@ -19,6 +19,9 @@ console.log(`${pkg.alert.indicator.name}`);
 console.log(`Alert TAR ${pkg.alert.tarId} v${pkg.alert.version}, captured ${pkg.capturedAt}\n`);
 console.log(`${mark(r.alertRecordMatchesChain)} alert record matches its on-chain checksum`);
 console.log(`${mark(r.indicatorMatchesAlertRecord)} indicator matches the hash anchored by BCBCTI`);
+console.log(`${mark(r.rightNetwork)} RPC chain matches both TAR IDs`);
+console.log(`${mark(r.streamMatchesAlert)} alert names the supplied log stream TAR`);
+console.log(`${mark(r.evidenceSetMatchesAlert)} package contains exactly the alert's evidence lines`);
 for (const l of r.lines) {
   const ok = l.lineMatches && l.batchMatchesChain && l.listedInAlert;
   const why = [!l.lineMatches && "line differs from its seal", !l.batchMatchesChain && "batch not on chain", !l.listedInAlert && "not named in the alert"]
