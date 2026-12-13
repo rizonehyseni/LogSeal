@@ -19,6 +19,9 @@ let lastClean: string | null = null; // last check that found nothing wrong
 
 export const latestReport = () => latest;
 export const lastCleanCheck = () => lastClean;
+let lastTick: number | null = null; // when the automatic check's timer last fired
+/** When the next automatic check runs, or null when automatic checks are off. */
+export const nextCheckAt = () => (config.verifyIntervalMs && lastTick ? new Date(lastTick + config.verifyIntervalMs).toISOString() : null);
 
 /** Everything wrong in a report, one entry per issue. */
 export function issuesOf(r: VerifyReport): Issue[] {
@@ -76,7 +79,9 @@ export function resetMonitor(): void {
 
 export function startMonitor(): void {
   if (!config.verifyIntervalMs) return;
+  lastTick = Date.now();
   setInterval(() => {
+    lastTick = Date.now();
     if (!state.streamTarId || running) return;
     void checkNow().catch((err) => console.error("Automatic check failed:", err.message));
   }, config.verifyIntervalMs);

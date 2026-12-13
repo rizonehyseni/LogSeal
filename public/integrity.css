@@ -1,0 +1,30 @@
+/* Integrity page (public/integrity.js). Colour only in chips and numbers. */
+.integrity-page .ig-status { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 8px; background: #111111; margin: 4px 0 14px; font-size: 13px; }
+.ig-line { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: baseline; }
+.ig-k { font: 700 13px "Syne", var(--sans); color: var(--muted); }
+.ig-chip { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px; border: 1px solid #333; font-size: 12px; font-weight: 600; color: var(--muted); }
+.ig-chip.ok { color: var(--ok); border-color: rgba(63, 185, 80, 0.4); }
+.ig-chip.bad { color: #ff7b72; border-color: rgba(248, 81, 73, 0.45); }
+.ig-chip.warn { color: #e3b341; border-color: rgba(210, 153, 34, 0.45); }
+.ig-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 6px; }
+.ig-card { padding: 12px; border-radius: 8px; background: #111111; }
+.ig-card .v { font: 700 26px "Syne", var(--sans); font-variant-numeric: tabular-nums; }
+.ig-card .l { font-size: 13px; font-weight: 600; margin-top: 2px; }
+.ig-card .s { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.ig-card.bad .v { color: #ff7b72; }
+.ig-card.warn .v { color: #e3b341; }
+.ig-h { font: 700 14px "Syne", var(--sans); margin: 18px 0 8px; }
+.ig-table { width: 100%; font-size: 12px; }
+.ig-table td { white-space: normal; vertical-align: top; }
+.ig-table .nowrap { white-space: nowrap; }
+.ig-table tr.bad-row td { background: rgba(248, 81, 73, 0.06); }
+.integrity-page .findings tr.jump { cursor: pointer; }
+.ig-verify { padding: 12px 14px; border-radius: 8px; background: #111111; font-size: 12px; }
+.ig-verify p { margin: 0 0 8px; }
+.ig-kv { display: grid; grid-template-columns: 110px 1fr; gap: 8px; color: var(--muted); margin: 3px 0; }
+.ig-kv .mono { color: var(--text); word-break: break-all; }
+.ig-links { display: flex; gap: 16px; margin-top: 10px; }
+@media (max-width: 700px) { .ig-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+#integrity-details { margin-top: 16px; }
+#integrity-details .ig-status { margin-top: 0; }
+#integrity-details .ig-h:first-of-type { margin-top: 14px; }
