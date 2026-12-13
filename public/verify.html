@@ -6,9 +6,7 @@
   <title>LogSeal proof check</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <style>
-    @font-face { font-family: "Syne"; src: url("fonts/syne-800.woff2") format("woff2"); font-weight: 800; font-display: swap; } /* SIL OFL 1.1 */
-    .wordmark { font-family: "Syne", system-ui, sans-serif; font-weight: 800; letter-spacing: 0.01em; }
-    :root { --bg:#0e1116; --panel:#161b22; --line:#262d36; --text:#e6edf3; --muted:#8b949e; --ok:#3fb950; --bad:#f85149; --accent:#58a6ff; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+    :root { --bg:#000000; --panel:#0a0a0a; --line:#262626; --text:#ededed; --muted:#a1a1a1; --ok:#3fb950; --bad:#f85149; --accent:#58a6ff; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
     * { box-sizing: border-box; }
     body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
     main { max-width: 760px; margin: 0 auto; padding: 32px 16px 48px; }
@@ -17,8 +15,8 @@
     .muted { color: var(--muted); }
     .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:16px; margin-top:16px; }
     label { display:block; font-size:13px; color:var(--muted); margin-bottom:6px; }
-    input[type=text] { width:100%; font:14px var(--mono); color:var(--text); background:#0b0e13; border:1px solid var(--line); border-radius:6px; padding:8px 10px; }
-    .drop { border:1px dashed #3a424d; border-radius:8px; padding:28px 16px; text-align:center; cursor:pointer; }
+    input[type=text] { width:100%; font:14px var(--mono); color:var(--text); background:#050505; border:1px solid var(--line); border-radius:6px; padding:8px 10px; }
+    .drop { border:1px dashed #3f3f3f; border-radius:8px; padding:28px 16px; text-align:center; cursor:pointer; }
     .drop.over { border-color: var(--accent); background: rgba(88,166,255,.08); }
     .verdict { font-size:18px; font-weight:600; padding:12px 14px; border-radius:8px; border:1px solid; }
     .verdict.ok { border-color:var(--ok); background:rgba(63,185,80,.12); }
@@ -30,13 +28,13 @@
     dl { display:grid; grid-template-columns:150px minmax(0,1fr); gap:4px 12px; font-size:13px; margin:12px 0 0; }
     dt { color:var(--muted); }
     dd { margin:0; font-family:var(--mono); overflow-wrap:anywhere; }
-    pre { margin:12px 0 0; padding:10px; background:#0b0e13; border:1px solid var(--line); border-radius:6px; font:12px/1.45 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; }
+    pre { margin:12px 0 0; padding:10px; background:#050505; border:1px solid var(--line); border-radius:6px; font:12px/1.45 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; }
     @media (max-width:560px) { dl { grid-template-columns:1fr; } dt { margin-top:6px; } }
   </style>
 </head>
 <body>
 <main>
-  <h1 style="display:flex;align-items:center;gap:10px"><img src="logo.svg" alt="" width="62" height="46" /><span>Check a <span class="wordmark">LogSeal</span> proof</span></h1>
+  <h1 style="display:flex;align-items:flex-end;gap:14px"><img src="logo-lockup.svg" alt="LogSeal" width="175" height="60" /><span style="padding-bottom:2px">proof check</span></h1>
   <p class="muted">This page checks a line proof or an incident evidence package using only the blockchain. It does not contact LogSeal or the Registry, and the file never leaves your browser.</p>
 
   <section class="panel">
