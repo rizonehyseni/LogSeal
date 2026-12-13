@@ -274,7 +274,12 @@ const server = app.listen(config.port, config.host, async () => {
 server.on("error", (err: NodeJS.ErrnoException) => {
   if (err.code === "EADDRINUSE") {
     console.error(`Port ${config.port} is already in use, probably by LogSeal started in another terminal.`);
-    console.error(`Stop that one (Ctrl+C there, or: fuser -k ${config.port}/tcp), or start this one with PORT=3001 npm start.`);
+    if (process.platform === "win32") {
+      console.error(`Find the listener with: Get-NetTCPConnection -LocalPort ${config.port} -State Listen`);
+      console.error("Or start this copy on another port in PowerShell: $env:PORT='3001'; npm start");
+    } else {
+      console.error(`Stop the other server with Ctrl+C, or start this one on another port: PORT=3001 npm start`);
+    }
     process.exit(1);
   }
   throw err;
