@@ -1150,6 +1150,12 @@ $("alerts").addEventListener("click", async (e) => {
   refresh();
 });
 
+// Coming back with the browser's Back button can show a frozen copy of this
+// page from the back/forward cache: reload it so the dashboard is current.
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) location.reload();
+});
+
 refreshStatus();
 refresh();
 setInterval(refresh, 1000);
