@@ -19,7 +19,7 @@ const safeHttpUrl = (value) => {
   }
 };
 const lines = (list) => `line${list.length > 1 ? "s" : ""} ${list.join(", ")}`;
-const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const short = (h, n = 10) => (h ? `${h.slice(0, n)}…${h.slice(-6)}` : "");
 const time = (iso) => new Date(iso).toLocaleTimeString([], { hour12: false });
 const ago = (iso) => {
@@ -141,7 +141,6 @@ function renderLogs(logs) {
   $("filter-error").hidden = !parsedFilter.error;
   $("log-filter").setAttribute("aria-invalid", parsedFilter.error ? "true" : "false");
   $("clear-log-filter").disabled = !$("log-filter").value;
-  $("log-count").textContent = filterQuery.trim() ? `${logRows.length} of ${logs.length} lines` : `${logs.length} lines`;
   if (logRows.length === 0 && deletedRows.length === 0) {
     const message = logs.length === 0 ? "No log lines yet. Start traffic to begin." : "No lines match this filter.";
     $("log-rows").innerHTML = `<tr class="empty"><td colspan="7"><div class="empty-state"><img src="favicon.svg" alt="" width="96" /><span>${message}</span></div></td></tr>`;
@@ -283,7 +282,7 @@ function renderVerdict() {
       <h2>Integrity</h2>${chip}
       <div class="stats">
         ${stat(checked, "lines checked")}
-        ${stat(report?.batches.filter((b) => !b.heartbeat).length, "batches")}
+        ${stat(report?.batches.length, "batches")}
         ${stat(report?.unsealedLines, "awaiting seal")}
       </div>
       <span class="muted small checked" ${report ? `title="Checked at ${time(report.checkedAt)}"` : ""}>${
@@ -674,21 +673,7 @@ $("verify").onclick = (e) =>
   action(e.target, () => `Verifying ${sealCount === 1 ? "1 batch" : `${sealCount} batches`}…`, async () => {
     // Verification only reads; it never seals or changes anything.
     setReport(await api("/verify", { method: "POST" }), false);
-    const found = findingsFrom(report).length;
-    const sealed = report.batches.reduce((n, b) => n + b.lines.filter((l) => l.status !== "inserted").length, 0);
-    if (found) {
-      openFindings();
-      notice(`Checked against the chain: ${plural(found, "finding")}.`, "error");
-    } else if (report.batches.length) {
-      notice(`Verified against the chain: all ${plural(sealed, "sealed line")} in ${plural(report.batches.filter((b) => !b.heartbeat).length, "batch", "batches")} match their on-chain checksums.`, "ok");
-    } else {
-      notice("Nothing sealed yet. Lines are sealed in batches as they arrive.");
-    }
-    renderVerdict();
-    const strip = $("verdict");
-    strip.classList.remove("just-checked");
-    void strip.offsetWidth;
-    strip.classList.add("just-checked");
+    if (findingsFrom(report).length) openFindings();
   });
 
 // A new report, from the Verify button or the server's automatic check. New

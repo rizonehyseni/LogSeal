@@ -44,7 +44,6 @@ h2 { font-size: 15px; }
 #log-filter::placeholder { color: #737373; }
 .top-search:focus-within { border-color: transparent; box-shadow: none; }
 #log-filter[aria-invalid="true"] { color: #ff8d86; }
-#log-count { white-space: nowrap; }
 .icon-button { width: 32px; height: 32px; flex: 0 0 32px; padding: 0; border: 0; box-shadow: none; background: transparent; }
 .icon-button:hover { background: transparent; }
 .icon-button:focus-visible { box-shadow: none; color: var(--accent); }
@@ -256,12 +255,11 @@ tr.empty td { padding: 40px 8px; }
 .seals li.empty-li { display: block; border: none; padding: 0; }
 
 /* More of the logo's voice: Syne for labels and short headings */
-th, .seals .v, #log-count, .empty-state span, .integrity .stat .l {
+th, .seals .v, .empty-state span, .integrity .stat .l {
   font-family: "Syne", var(--sans); font-weight: 700;
 }
 th { font-size: 12px; letter-spacing: 0.02em; }
 .seals .v { font-size: 13px; }
-#log-count { font-size: 13px; }
 .empty-state span { font-size: 15px; }
 .integrity .stat .l { font-weight: 700; font-size: 13px; }
 
