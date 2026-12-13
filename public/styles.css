@@ -322,3 +322,22 @@ body.with-control-bar { padding-bottom: 64px; }
 .src-bar .other { background: #737373; }
 .src-head { justify-content: flex-start; }
 .src-bar { width: 100%; background: rgba(255, 255, 255, 0.04); border-radius: 3px; }
+
+/* Alerts first in the side column, as tall as their cards; the batch list
+   takes the rest and scrolls. Top sources never makes the chart row taller. */
+@media (min-width: 1101px) {
+  .side > .alerts-panel { flex: 0 1 auto; min-height: 0; }
+  .side > .seals-panel { flex: 1 1 0; min-height: 170px; display: flex; flex-direction: column; }
+  .seals-panel .seals { flex: 1 1 0; min-height: 0; max-height: none; }
+  .overview .sources { contain: size; }
+  .sources .top-ips { flex: 1 1 0; min-height: 0; overflow: auto; }
+}
+.top-ips { gap: 2px; }
+.top-ips .src { padding: 5px 8px; gap: 5px; }
+/* Small screens: a shorter chart leaves room for the security log */
+@media (max-height: 820px) {
+  .timeline { height: 124px; }
+}
+@media (min-width: 1101px) {
+  .alerts-panel .alerts { flex: 0 1 auto; }
+}

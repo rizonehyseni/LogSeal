@@ -258,7 +258,6 @@ function renderVerdict() {
       <div class="stats">
         ${stat(checked, "lines checked")}
         ${stat(report?.batches.length, "batches")}
-        ${stat(findings.length, "findings")}
         ${stat(report?.unsealedLines, "awaiting seal")}
       </div>
       <span class="muted small checked" ${report ? `title="Checked at ${time(report.checkedAt)}"` : ""}>${
@@ -389,7 +388,7 @@ function renderTimeline(logs = lastLogs, seals = lastSeals) {
   lastSeals = seals;
   const host = $("timeline");
   const W = Math.max(320, host.clientWidth);
-  const H = 168;
+  const H = host.clientHeight || 168; // shorter on small screens, set in CSS
   const pad = { l: 36, r: 10, t: 10, b: 22 };
   const trackH = 26;
   const plotBottom = H - pad.b - trackH - 8;
