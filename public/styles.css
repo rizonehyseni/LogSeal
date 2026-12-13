@@ -7,7 +7,7 @@
 :root {
   --bg: #000000;
   --panel: #0a0a0a;
-  --line: #262626;
+  --line: #1a1a1a;
   --text: #ededed;
   --muted: #a1a1a1;
   --ok: #3fb950;
@@ -52,11 +52,11 @@ button {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   height: 36px; padding: 0 16px; border-radius: 6px; white-space: nowrap;
   font: inherit; font-size: 14px; font-weight: 500; line-height: 1;
-  color: #fafafa; background: transparent; border: 1px solid #2e2e2e;
+  color: #fafafa; background: transparent; border: 1px solid #222222;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); cursor: pointer;
   transition: background-color 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s;
 }
-button:hover { background: #2e2e2e; }
+button:hover { background: #222222; }
 button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--brand); }
 button:disabled { opacity: 0.5; pointer-events: none; }
 button.primary { background: var(--brand); color: #ffffff; border-color: var(--brand); }
@@ -64,7 +64,7 @@ button.primary:hover { background: var(--brand-hover); border-color: var(--brand
 button.danger { background: #b91c1c; color: #fafafa; border-color: #b91c1c; }
 button.danger:hover { background: #991b1b; border-color: #991b1b; }
 button.quiet { border-color: transparent; box-shadow: none; }
-button.quiet:hover { background: #2e2e2e; }
+button.quiet:hover { background: #222222; }
 button.small { height: 32px; padding: 0 12px; font-size: 13px; border-radius: 6px; }
 
 
@@ -137,7 +137,7 @@ body.with-demo-bar { padding-bottom: 64px; }
 .demo-bar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
   display: flex; align-items: center; gap: 12px 20px; flex-wrap: wrap;
-  padding: 10px 24px; background: #050505; border-top: 1px dashed #3f3f3f;
+  padding: 10px 24px; background: #050505; border-top: 1px dashed #2a2a2a;
 }
 .demo-label { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--warn); }
 .demo-bar #reset { margin-left: auto; }
@@ -186,8 +186,8 @@ tbody tr.selected td { background: rgba(36, 94, 231, 0.24); }
 .key.pending { background: #737373; }
 .timeline { width: 100%; height: 168px; }
 .timeline svg { display: block; overflow: visible; }
-.timeline .grid { stroke: #262626; stroke-width: 1; }
-.timeline .axis { stroke: #3f3f3f; stroke-width: 1; }
+.timeline .grid { stroke: #1a1a1a; stroke-width: 1; }
+.timeline .axis { stroke: #2a2a2a; stroke-width: 1; }
 .timeline .tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .timeline .bar.fail { fill: #dc3c3d; }
 .timeline .bar.other { fill: #737373; }
