@@ -1,0 +1,7 @@
+/* Integrity page details (public/integrity.js): regular panels, the dashboard's own tables. */
+#integrity-details { margin-top: 16px; }
+#integrity-body { display: flex; flex-direction: column; gap: 16px; }
+#integrity-details .ig-wrap { max-height: 420px; min-height: 0; }
+#integrity-details .ig-note { margin: 0 0 6px; }
+#integrity-details .ig-tar { word-break: break-all; color: var(--text); }
+#integrity-details .ig-links { display: flex; gap: 16px; margin-top: 10px; font-size: 13px; }

@@ -7,6 +7,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="sources.css" />
+  <link rel="stylesheet" href="integrity.css" />
 </head>
 <body>
   <aside class="sidebar" aria-label="Main navigation">
@@ -88,6 +89,13 @@
               <span id="time-filter-chip" class="time-filter-chip" hidden><span id="time-filter-label"></span><button id="clear-time-filter" type="button" class="quiet small" aria-label="Clear chart time filter">Clear</button></span>
               </div>
             </div>
+            <div id="quick-filters" class="quick-filters" role="group" aria-label="Quick filters">
+              <button class="small" type="button" data-q="">All</button>
+              <button class="small" type="button" data-q="outcome=failure">Failed logins</button>
+              <button class="small" type="button" data-q="status=changed">Changed lines</button>
+              <button class="small" type="button" data-q="detail=via*">From SIEM</button>
+              <button class="small" type="button" data-q="status=pending">Not sealed yet</button>
+            </div>
             <p id="filter-error" class="filter-error" role="status" hidden></p>
             <div class="table-wrap"><table><thead><tr><th>#</th><th>Time</th><th>Event</th><th>User</th><th>IP</th><th>Detail</th><th>Batch</th></tr></thead><tbody id="log-rows"></tbody></table></div>
           </section>
@@ -167,5 +175,6 @@
 
   <script src="app.js"></script>
   <script src="sources.js"></script>
+  <script src="integrity.js"></script>
 </body>
 </html>

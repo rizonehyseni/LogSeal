@@ -15,7 +15,7 @@ import { auditHtml, buildAudit } from "./audit.js";
 import { recordEvent } from "./events.js";
 import { normalizeEvent } from "./normalize.js";
 import { addSource, cleanSourceName, listSources, registerConfiguredSources, resetSourceCounts, SOURCE_TYPES, type SourceType } from "./sources.js";
-import { checkNow, lastCleanCheck, latestReport, resetMonitor, startMonitor } from "./monitor.js";
+import { checkNow, lastCleanCheck, latestReport, nextCheckAt, resetMonitor, startMonitor } from "./monitor.js";
 import { forgeRecords, hideTracks, runAttack, startTraffic, stopTraffic, trafficRunning } from "./simulate.js";
 import { resetStream, save, state } from "./state.js";
 import { checkLineProof, proofFor } from "./verifier.js";
@@ -149,7 +149,7 @@ app.get(
     res.type("html").send(auditHtml(audit));
   }),
 );
-app.get("/api/verify/latest", (_req, res) => res.json({ report: latestReport(), lastCleanAt: lastCleanCheck() }));
+app.get("/api/verify/latest", (_req, res) => res.json({ report: latestReport(), lastCleanAt: lastCleanCheck(), nextCheckAt: nextCheckAt() }));
 
 app.get(
   "/api/proof/:seq",
