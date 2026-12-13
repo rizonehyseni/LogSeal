@@ -239,7 +239,7 @@ function renderLogs(logs) {
       const flag = ["modified", "reordered", "inserted"].includes(r.result) ? ` <span class="flag">${r.result}</span>` : "";
       return `<tr class="${cls}" data-seq="${r.seq}" data-status="${esc(r.result)}">
         <td>${r.seq}</td><td>${time(r.ts)}</td><td title="${esc(r.event)}${r.outcome === "failure" ? " (failure)" : ""}">${esc(eventLabel(r.event, r.outcome))}${flag}</td>
-        <td>${esc(r.user)}</td><td class="mono"><button class="ip-link" data-ip="${esc(r.ip)}" title="Show only ${esc(r.ip)}">${esc(r.ip)}</button></td><td class="detail">${esc(r.detail)}</td>
+        <td>${esc(r.user)}</td><td class="mono"><button class="ip-link" data-ip="${esc(r.ip)}" title="Show only ${esc(r.ip)}">${esc(r.ip)}</button>${r.ipSource === "host" ? `<span class="ip-origin" title="Windows did not include a remote IP; this is the forwarding computer's address">host IP</span>` : ""}</td><td class="detail">${esc(r.detail)}</td>
         <td>${r.sealed ? r.version : "pending"}</td></tr>`;
     })
     .join("");
@@ -250,6 +250,7 @@ function renderLogs(logs) {
 function renderSources(logs) {
   const by = new Map();
   for (const l of logs) {
+    if (l.ipSource === "host") continue;
     const s = by.get(l.ip) ?? { ip: l.ip, failed: 0, other: 0 };
     if (l.outcome === "failure") s.failed += 1;
     else s.other += 1;
