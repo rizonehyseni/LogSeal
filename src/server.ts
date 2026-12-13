@@ -9,6 +9,7 @@ import { config } from "./config.js";
 import { clear, leafOf, readAll } from "./logstore.js";
 import { registry } from "./registry.js";
 import { ensureProfile, lastSealedSeq, sealIfDue, sealingPaused, sealPending, setSealingPaused } from "./sealer.js";
+import { startIngest } from "./ingest.js";
 import { forgeRecords, hideTracks, runAttack, startTraffic, stopTraffic, trafficRunning } from "./simulate.js";
 import { resetStream, save, state } from "./state.js";
 import { checkLineProof, proofFor, verifyAll } from "./verifier.js";
@@ -36,6 +37,7 @@ app.get(
       streamExplorerUrl: state.streamTarId ? explorerAddressUrl(state.streamTarId) : null,
       trafficRunning: trafficRunning(),
       demoControls: config.demoControls,
+      logSource: config.logSource,
       loggingStopped: sealingPaused(),
       sealIntervalSeconds: config.sealIntervalMs / 1000,
     });
@@ -183,6 +185,7 @@ const server = app.listen(config.port, config.host, async () => {
     console.error("Check that `docker compose ps` shows registry-api running, then restart LogSeal.");
   }
   setInterval(() => void sealIfDue().catch((err) => console.error("Timed seal failed:", err.message)), 5000);
+  startIngest();
 });
 
 server.on("error", (err: NodeJS.ErrnoException) => {

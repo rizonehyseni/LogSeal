@@ -1,9 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { observe } from "./alerts.js";
+import { recordEvent } from "./events.js";
 import { config } from "./config.js";
-import { append, leafOf, readAll, writeAll, type LogEntry } from "./logstore.js";
-import { sealPending } from "./sealer.js";
+import { leafOf, readAll, writeAll } from "./logstore.js";
 import { save, state } from "./state.js";
 
 // Simulated source of security events for the demo. Everything downstream of
@@ -25,12 +24,7 @@ const routine = [
 
 export const ATTACKER_IP = "203.0.113.66";
 
-function write(fields: Omit<LogEntry, "seq" | "ts" | "nonce">): LogEntry {
-  const entry = append(fields);
-  observe(entry);
-  void sealPending().catch((err) => console.error("Sealing failed:", err));
-  return entry;
-}
+const write = recordEvent;
 
 let timer: NodeJS.Timeout | null = null;
 
@@ -72,22 +66,30 @@ export async function runAttack(): Promise<void> {
  * remove the backdoor account creation from the log file.
  */
 export function hideTracks(): { modified: number[]; deleted: number[] } {
+  // The simulated attacker, and any source a real alert named (e.g. an SSH attack).
+  const attackers = new Set([ATTACKER_IP, ...state.alerts.map((a) => a.ip)]);
   const entries = readAll();
   const modified: number[] = [];
   const deleted: number[] = [];
   const kept = entries.filter((e) => {
-    if (e.ip === ATTACKER_IP && e.event === "admin.user.create") {
+    if (attackers.has(e.ip) && e.event === "admin.user.create") {
       deleted.push(e.seq);
       return false;
     }
     return true;
   });
   for (const e of kept) {
-    if (e.ip === ATTACKER_IP && e.outcome === "success") {
+    if (attackers.has(e.ip) && e.outcome === "success") {
       e.ip = "10.0.4.21";
       e.user = e.event === "auth.login" ? "arta.k" : e.user;
       modified.push(e.seq);
     }
+  }
+  // An attack with no successful login (e.g. failed SSH guesses only): the
+  // intruder removes the first failed attempt instead.
+  if (modified.length === 0 && deleted.length === 0) {
+    const first = kept.findIndex((e) => attackers.has(e.ip) && e.outcome === "failure");
+    if (first !== -1) deleted.push(...kept.splice(first, 1).map((e) => e.seq));
   }
   writeAll(kept);
   return { modified, deleted };

@@ -31,7 +31,7 @@ const isFresh = (version) => (freshUntil.get(version) ?? 0) > Date.now();
 
 function renderStatus() {
   if (!status) return;
-  $("stream").textContent = status.stream;
+  $("stream").textContent = status.logSource ? `${status.stream}, reading ${status.logSource}` : status.stream;
   const svc = (name, up) => `<span class="svc ${up ? "up" : ""}">${name}</span>`;
   $("services").innerHTML =
     svc("Registry API", status.registry.up) +

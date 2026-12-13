@@ -33,6 +33,9 @@ export const config = {
   bruteForceWindowMs: Number(env.BRUTE_FORCE_WINDOW_SECONDS ?? 60) * 1000,
   dataDir: path.resolve(env.DATA_DIR ?? "data"),
   streamName: env.STREAM_NAME ?? "acme-portal/auth.log",
+  // Real SSH logins: a log file sshd writes to (e.g. /var/log/auth.log), or
+  // "journald" for the systemd journal. Unset: simulated events only.
+  logSource: env.LOG_SOURCE || null,
   // Registry data folder, used only by the "Rewrite stored records" attack demo.
   registryDataDir: env.REGISTRY_DATA_DIR ?? path.resolve("data", "registry"),
 };

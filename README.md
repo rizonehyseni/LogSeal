@@ -70,6 +70,19 @@ npm test
 
 The tests seal real batches through the Registry API, tamper with the log in each way the verifier knows (modified, deleted, inserted, reordered and damaged lines, a forged copy of a record, an edited proof file) and check that each one is reported. They are skipped when the Registry is not reachable.
 
+### Real SSH logins
+
+LogSeal can read real SSH login attempts alongside the simulator. Set `LOG_SOURCE` to the file sshd writes to, or to `journald` on systems that log SSH only to the systemd journal:
+
+```bash
+sudo apt install openssh-server
+sudo usermod -aG adm $USER           # read access to /var/log/auth.log; log out and back in
+LOG_SOURCE=/var/log/auth.log npm start
+# or: LOG_SOURCE=journald npm start  (your user needs to be in the systemd-journal group)
+```
+
+Then try `ssh admin@localhost` and type a wrong password five times. LogSeal reads each `Failed password` and `Accepted` line from sshd, seals it like any other log line, and raises a brute-force alert for the source IP through BCBCTI. It reads only new lines, and follows the file when it is rotated.
+
 ## How it uses the Compellio Registry API
 
 | What | How |
@@ -118,6 +131,7 @@ All settings are environment variables with working defaults for the local stack
 | `GAP_GRACE_SECONDS` | `15` | A sealing gap is reported when two anchors are more than 2 x the seal interval plus this apart |
 | `BRUTE_FORCE_THRESHOLD` | `5` | Failed logins from one IP that raise an alert |
 | `BRUTE_FORCE_WINDOW_SECONDS` | `60` | Window for the rule above |
+| `LOG_SOURCE` | unset | Real SSH logins: a file sshd writes to (e.g. `/var/log/auth.log`) or `journald` |
 | `REGISTRY_DATA_DIR` | `data/registry` | Registry data folder, used only by the "Rewrite stored records" demo |
 
 ### Running on the Etherlink Shadownet testnet
@@ -139,7 +153,7 @@ Then start LogSeal with `CHAIN_RPC=https://node.shadownet.etherlink.com EXPLORER
 - **The chain holds checksums, not logs.** Verification compares the Registry's stored batch record with the checksum read from the TAR contract, and each log line with its fingerprint in that record. The logs and records stay off-chain.
 - **A deleted line can be shown as sealed and missing, not recovered.** Its content is gone; the verifier reports its sequence number and sealed fingerprint.
 - **The demo chain is local**, so the proofs here are a demonstration. For outside parties to verify independently, run the Registry on a public network (see the testnet section) and share the TAR id with them.
-- The log source is simulated. Everything after the log file (sealing, verification, alerts) is real.
+- The demo traffic is simulated. Real SSH logins can be read with `LOG_SOURCE` (see above); other log formats need their own parser.
 - The dashboard has no login. It listens on localhost only by default, and the demo controls can be switched off with `DEMO_CONTROLS=false`.
 - One log stream and one detection rule (brute-force logins).
 - Rewriting the Registry's stored records needs file access to the Registry's data folder, which the local stack provides.
@@ -158,6 +172,8 @@ src/
   evidence.ts    incident evidence packages: capture and chain-only check
   logstore.ts    append-only JSON lines log with salted entries
   simulate.ts    simulated traffic, attack and tampering
+  ingest.ts      real SSH logins from a log file or the systemd journal
+  events.ts      one entry point for new events: log, detect, seal
   cli/verify.ts        command-line verifier
   cli/verify-proof.ts     checks a single-line proof file against the chain
   cli/verify-evidence.ts  checks an incident evidence package against the chain
