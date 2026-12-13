@@ -116,9 +116,20 @@ function load(): AppState {
 
 export function save(): void {
   fs.mkdirSync(path.dirname(paths.stateFile), { recursive: true });
-  const tmp = paths.stateFile + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
-  fs.renameSync(tmp, paths.stateFile);
+  const tmp = `${paths.stateFile}.tmp-${process.pid}`;
+  let fd: number | undefined;
+  try {
+    fd = fs.openSync(tmp, "w");
+    fs.writeFileSync(fd, JSON.stringify(state, null, 2));
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = undefined;
+    fs.renameSync(tmp, paths.stateFile);
+  } catch (err) {
+    if (fd !== undefined) fs.closeSync(fd);
+    fs.rmSync(tmp, { force: true });
+    throw err;
+  }
 }
 
 /** Starts a new stream: keeps the profile TAR, forgets logs, seals and alerts. */
