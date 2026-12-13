@@ -582,5 +582,5 @@ body, .top, .grid, .integrity, .control-bar, .page-view { transition: margin-lef
 /* Sealed batches page: chart at its real size, and the usual gap below it */
 #batch-volume-chart svg { height: 170px; }
 #page-batches > .chart-panel { margin-bottom: 16px; }
-/* Sealed batches: a little more room between the heading and the first batch */
-.seals-panel .panel-head { margin-bottom: 16px; }
+/* Batch details opens above the Sealed batches list: keep the usual gap */
+.selected-batch-details { margin-bottom: 16px; }
