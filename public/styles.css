@@ -75,7 +75,7 @@ button.small { height: 32px; padding: 0 12px; font-size: 13px; border-radius: 6p
 .side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 
 .table-wrap { max-height: calc(100vh - 250px); overflow: auto; }
-body.with-demo-bar .table-wrap { max-height: calc(100vh - 310px); }
+body.with-control-bar .table-wrap { max-height: calc(100vh - 310px); }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
 th { text-align: left; color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel); padding: 6px 8px; border-bottom: 1px solid var(--line); }
 td { padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -132,15 +132,13 @@ details.partner summary { cursor: pointer; font-size: 13px; font-weight: 600; }
 details.partner summary.pass { color: var(--ok); }
 details.partner summary.fail { color: var(--bad); }
 
-/* Demo controls: kept apart from the product, at the bottom of the screen */
-body.with-demo-bar { padding-bottom: 64px; }
-.demo-bar {
+/* Controls stay apart from the product, at the bottom of the screen */
+.control-bar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
   display: flex; align-items: center; gap: 12px 20px; flex-wrap: wrap;
   padding: 10px 24px; background: #050505; border-top: 1px dashed #2a2a2a;
 }
-.demo-label { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--warn); }
-.demo-bar #reset { margin-left: auto; }
+.control-bar #reset { margin-left: auto; }
 button[aria-busy="true"] { cursor: progress; opacity: 1; pointer-events: none; }
 button[aria-busy="true"]::before {
   content: ""; width: 14px; height: 14px; border-radius: 50%;
@@ -209,7 +207,7 @@ tbody tr.selected td { background: rgba(36, 94, 231, 0.24); }
 }
 .chart-tip strong { display: block; color: var(--text); font-size: 13px; margin-bottom: 2px; }
 .table-wrap { max-height: calc(100vh - 470px); min-height: 220px; }
-body.with-demo-bar .table-wrap { max-height: calc(100vh - 530px); }
+body.with-control-bar .table-wrap { max-height: calc(100vh - 530px); }
 
 /* Integrity check panel */
 .integrity { margin: 16px 24px 0; }

@@ -39,18 +39,20 @@ const isFresh = (version) => (freshUntil.get(version) ?? 0) > Date.now();
 
 function renderStatus() {
   if (!status) return;
-  $("stream").textContent = status.stream;
-  $("stream").title = status.logSource ? `Log stream ${status.stream}, reading ${status.logSource}` : `Log stream ${status.stream}, simulated events`;
+  const streamValue = String(status.stream ?? "");
+  const streamName = status.logSource ? streamValue : streamValue.split("/").at(-1);
+  $("stream").textContent = streamName;
+  $("stream").title = status.logSource ? `Log stream ${streamName}, reading ${status.logSource}` : `Log stream ${streamName}`;
   const svc = (name, up) => `<span class="svc ${up ? "up" : ""}">${name}</span>`;
   $("services").innerHTML =
     svc("Registry API", status.registry.up) +
     svc(`Chain ${status.chain.chainId ?? ""}`, status.chain.chainId !== null) +
     (status.bcbcti.enabled ? svc("BCBCTI", status.bcbcti.up) : "");
   $("traffic").textContent = status.trafficRunning ? "Stop traffic" : "Start traffic";
-  $("demo-bar").hidden = !status.demoControls;
+  $("control-bar").hidden = !status.controlsEnabled;
   $("logging").textContent = status.loggingStopped ? "Restart logging" : "Stop logging";
   $("traffic").disabled = status.loggingStopped;
-  document.body.classList.toggle("with-demo-bar", status.demoControls);
+  document.body.classList.toggle("with-control-bar", status.controlsEnabled);
   const link = $("tar-link");
   if (status.streamTarId) {
     link.textContent = short(status.streamTarId.split(":").pop(), 8);

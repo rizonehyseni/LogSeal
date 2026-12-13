@@ -36,7 +36,7 @@ app.get(
       streamTarId: state.streamTarId,
       streamExplorerUrl: state.streamTarId ? explorerAddressUrl(state.streamTarId) : null,
       trafficRunning: trafficRunning(),
-      demoControls: config.demoControls,
+      controlsEnabled: config.demoControls,
       logSource: config.logSource,
       loggingStopped: sealingPaused(),
       sealIntervalSeconds: config.sealIntervalMs / 1000,
