@@ -383,3 +383,18 @@ td, th { border-bottom-color: #131313; }
 }
 /* Short screens: the log keeps a usable height and the page scrolls to it */
 .table-wrap { min-height: 400px; }
+
+/* Columns: the side column takes its natural height (its lists scroll inside),
+   and the security log stretches so both columns end on the same line. On a
+   big screen the main column still fills the window. */
+@media (min-width: 1101px) {
+  .side { contain: none; }
+  .side > .alerts-panel, .side > .seals-panel { flex: none; min-height: 0; }
+  .alerts-panel .alerts { flex: none; max-height: 360px; overflow: auto; }
+  .seals-panel .seals { flex: none; max-height: 300px; }
+  .main-col { min-height: calc(100vh - 290px); }
+  .main-col > .logs { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  .main-col > .logs .table-wrap { flex: 1 1 0; max-height: none; min-height: 400px; }
+}
+/* Room under the page so the fixed control bar never covers the last rows */
+body.with-control-bar { padding-bottom: 64px; }
