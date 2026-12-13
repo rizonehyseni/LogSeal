@@ -604,3 +604,18 @@ tr.failure td:nth-child(3) { color: var(--text); }
 tr.attacker td { background: rgba(255, 255, 255, 0.035); }
 tr.attacker td.mono { color: var(--text); }
 .sev.neutral { color: var(--text); border-color: #3a3a3a; background: transparent; }
+
+/* Risk signals: one row per kind, readable size */
+.signals ul { list-style: none; padding: 0; font-size: 13px; }
+.signals li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+.signals li + li { margin-top: 0; border-top: 1px solid #1f1f1f; }
+.signals .sig-k { color: var(--text); }
+.signals .sig-n { color: var(--muted); white-space: nowrap; }
+.signals-h { font-size: 13px; }
+
+/* Dark, thin scrollbars everywhere (instead of the light system ones) */
+* { scrollbar-width: thin; scrollbar-color: #333 transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #2e2e2e; border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: #444; }

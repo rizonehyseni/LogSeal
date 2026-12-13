@@ -660,6 +660,24 @@ function closeFindings() {
   $("findings-panel").hidden = true;
 }
 
+// Risk signals grouped by kind, so a repeated attack adds to a count instead
+// of making the alert card longer.
+const SIGNAL_LABELS = {
+  "login-after-brute-force": "Brute force succeeded",
+  "privileged-after-login": "Export or new account after",
+  "off-hours-login": "Login outside working hours",
+};
+function groupSignals(signals) {
+  const groups = new Map();
+  for (const sg of signals) {
+    const g = groups.get(sg.kind) ?? { label: SIGNAL_LABELS[sg.kind] ?? sg.kind, count: 0, latest: sg };
+    g.count += 1;
+    if (sg.seq > g.latest.seq) g.latest = sg;
+    groups.set(sg.kind, g);
+  }
+  return [...groups.values()];
+}
+
 function renderAlerts(alerts) {
   renderAlertSourceChart(alerts);
   const loose = lastSignals.slice(-2).reverse().map((sg) => `<div class="alert signal-card">
@@ -682,7 +700,7 @@ function renderAlerts(alerts) {
           <dt>Evidence</dt><dd>${plural(a.evidence.length, "sealed line")} (${a.evidence.map((e) => e.seq).join(", ")})</dd>
           ${a.tarId ? `<dt>Alert TAR</dt><dd><a href="${safeHttpUrl(a.explorerUrl)}" target="_blank" rel="noopener">${esc(short(a.tarId.split(":").pop(), 10))}</a></dd>` : ""}
         </dl>
-        ${a.signals?.length ? `<div class="signals"><div class="signals-h">Risk signals</div><ul>${a.signals.map((s) => `<li>${esc(s.text)}</li>`).join("")}</ul></div>` : ""}
+        ${a.signals?.length ? `<div class="signals"><div class="signals-h">Risk signals</div><ul>${groupSignals(a.signals).map((g) => `<li><span class="sig-k">${esc(g.label)}</span><span class="sig-n">${g.count > 1 ? `${g.count} times · ` : ""}latest line ${g.latest.seq}</span></li>`).join("")}</ul></div>` : ""}
         <details class="stix"><summary>STIX 2.1 indicator</summary>
           <dl class="kv stix-kv">
             ${a.indicator.confidence !== undefined ? `<dt>Confidence</dt><dd>${esc(a.indicator.confidence)} / 100</dd>` : ""}
