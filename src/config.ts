@@ -29,6 +29,11 @@ export const config = {
   // seal interval. A longer gap between two anchors on the chain than
   // 2 x interval + this grace means sealing (and so logging) was stopped.
   gapGraceMs: Number(env.GAP_GRACE_SECONDS ?? 15) * 1000,
+  // The server re-checks the stream against the chain this often. 0 turns it off.
+  verifyIntervalMs: Number(env.VERIFY_INTERVAL_SECONDS ?? 15) * 1000,
+  // Integrity findings and threat alerts are POSTed here as JSON (Slack or
+  // Teams incoming webhook, SIEM HTTP collector). Unset: no webhook.
+  webhookUrl: env.ALERT_WEBHOOK_URL || null,
   // Brute-force rule: this many failed logins from one IP within the window.
   bruteForceThreshold: Number(env.BRUTE_FORCE_THRESHOLD ?? 5),
   bruteForceWindowMs: Number(env.BRUTE_FORCE_WINDOW_SECONDS ?? 60) * 1000,

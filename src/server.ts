@@ -10,9 +10,10 @@ import { clear, leafOf, readAll } from "./logstore.js";
 import { registry } from "./registry.js";
 import { ensureProfile, lastSealedSeq, sealIfDue, sealingPaused, sealPending, setSealingPaused } from "./sealer.js";
 import { startIngest } from "./ingest.js";
+import { checkNow, latestReport, resetMonitor, startMonitor } from "./monitor.js";
 import { forgeRecords, hideTracks, runAttack, startTraffic, stopTraffic, trafficRunning } from "./simulate.js";
 import { resetStream, save, state } from "./state.js";
-import { checkLineProof, proofFor, verifyAll } from "./verifier.js";
+import { checkLineProof, proofFor } from "./verifier.js";
 
 const app = express();
 app.use(express.json());
@@ -37,6 +38,8 @@ app.get(
       streamExplorerUrl: state.streamTarId ? explorerAddressUrl(state.streamTarId) : null,
       trafficRunning: trafficRunning(),
       demoControls: config.demoControls,
+      verifyIntervalSeconds: config.verifyIntervalMs / 1000,
+      webhook: Boolean(config.webhookUrl),
       logSource: config.logSource,
       loggingStopped: sealingPaused(),
       sealIntervalSeconds: config.sealIntervalMs / 1000,
@@ -71,7 +74,9 @@ app.get("/api/alerts", (_req, res) => {
   res.json(state.alerts.map((a) => ({ ...a, explorerUrl: a.tarId ? explorerAddressUrl(a.tarId) : null })));
 });
 
-app.post("/api/verify", wrap(async (_req, res) => res.json(await verifyAll())));
+app.post("/api/verify", wrap(async (_req, res) => res.json(await checkNow())));
+// Result of the latest check, manual or automatic.
+app.get("/api/verify/latest", (_req, res) => res.json({ report: latestReport() }));
 
 app.get(
   "/api/proof/:seq",
@@ -154,6 +159,7 @@ app.post("/api/reset", demoOnly, (_req, res) => {
   clear();
   resetStream();
   resetDetector();
+  resetMonitor();
   res.json({ reset: true });
 });
 
@@ -186,6 +192,7 @@ const server = app.listen(config.port, config.host, async () => {
   }
   setInterval(() => void sealIfDue().catch((err) => console.error("Timed seal failed:", err.message)), 5000);
   startIngest();
+  startMonitor();
 });
 
 server.on("error", (err: NodeJS.ErrnoException) => {

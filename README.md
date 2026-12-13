@@ -34,8 +34,8 @@ The first `docker compose up` downloads the images, which takes a few minutes. T
 
 1. **Start traffic.** Simulated staff activity is written to `data/logs/auth.log`. Every 8 lines, or after 30 seconds of silence, LogSeal anchors a batch or an empty heartbeat as a new version of the stream's TAR. Verification reports a gap after two missed intervals. Gap times use the app clock, so they are tamper-evident records rather than trusted timestamps.
 2. **Simulate attack.** Failed logins on the admin account from one IP, a successful login, a data export and a new owner account. After 5 failures LogSeal seals the evidence and sends a STIX indicator to BCBCTI. Click **Verify as partner** on the alert.
-3. **Verify against blockchain.** Every batch is checked against its on-chain checksum. All green. Verification only reads: lines not sealed yet are listed as unchecked, never sealed by the check.
-4. **Edit the log file.** The attacker comes back later and makes the successful login look internal and deletes the account creation. (The demo seals any pending lines first, as if the next seal had already happened.) Verify again: LogSeal names the exact lines. It also reports lines that were inserted, moved out of order, or damaged so they no longer parse.
+3. **Verify against blockchain.** Every batch is checked against its on-chain checksum. All green. LogSeal also runs this check on its own every 15 seconds, so nobody has to press the button for tampering to be found. Verification only reads: lines not sealed yet are listed as unchecked, never sealed by the check.
+4. **Edit the log file.** The attacker comes back later and makes the successful login look internal and deletes the account creation. (The demo seals any pending lines first, as if the next seal had already happened.) Within 15 seconds the automatic check reports it and names the exact lines. Click a finding to jump to its line, or click the attacker's IP in the alert to show only that IP's lines. It also reports lines that were inserted, moved out of order, or damaged so they no longer parse.
 5. **Stop logging.** The attacker stops the logging agent: nothing is logged or sealed. Wait a minute or more, restart logging, and verify: LogSeal reports the period with no seal. While idle, LogSeal seals an empty heartbeat batch every 30 seconds, so a gap in the anchors on the chain means sealing was stopped. The gap is measured with the block timestamps of the anchors, so batches added later with invented times cannot fill it.
 6. **Rewrite stored records.** The attacker, now with admin rights, also rewrites LogSeal's copy and the Registry's stored copy of the sealed batches so they match the edited log. Verify again: the stored records no longer match the checksums on the chain, which nobody can change.
 
@@ -76,6 +76,14 @@ npm test
 Stop LogSeal (`npm start`) before running the tests: DCAP.Web accepts one registration at a time, and the tests and a running LogSeal would write to it at once.
 
 The tests seal real batches through the Registry API, tamper with the log in each way the verifier knows (modified, deleted, inserted, reordered and damaged lines, a forged copy of a record, an edited proof file) and check that each one is reported. They are skipped when the Registry is not reachable.
+
+### Notifications to Slack, Teams or a SIEM
+
+Set `ALERT_WEBHOOK_URL` and LogSeal POSTs JSON there for every threat alert (`threat.alert`, with the STIX indicator and its BCBCTI TAR id) and for every new integrity finding from a check (`integrity.violation`). Each event has a `text` field, so a Slack or Teams incoming webhook shows it as a message as it is; a SIEM HTTP collector gets the structured fields as well.
+
+```bash
+ALERT_WEBHOOK_URL=https://hooks.slack.com/services/... npm start
+```
 
 ### Real SSH logins
 
@@ -135,6 +143,8 @@ All settings are environment variables with working defaults for the local stack
 | `BCBCTI_ENABLED` | `true` | Set to `false` to run without BCBCTI |
 | `BATCH_SIZE` | `8` | Log lines per sealed batch |
 | `SEAL_INTERVAL_SECONDS` | `30` | Also seal a partial batch once its oldest line is this old, and seal an empty heartbeat when nothing was logged for this long. `0` turns both off |
+| `VERIFY_INTERVAL_SECONDS` | `15` | The server checks the whole stream against the chain this often. `0` turns it off (the Verify button still works) |
+| `ALERT_WEBHOOK_URL` | unset | POST threat alerts and new integrity findings here as JSON |
 | `GAP_GRACE_SECONDS` | `15` | A sealing gap is reported when two anchors are more than 2 x the seal interval plus this apart |
 | `BRUTE_FORCE_THRESHOLD` | `5` | Failed logins from one IP that raise an alert |
 | `BRUTE_FORCE_WINDOW_SECONDS` | `60` | Window for the rule above |
@@ -183,6 +193,8 @@ src/
   simulate.ts    simulated traffic, attack and tampering
   ingest.ts      real SSH logins from a log file or the systemd journal
   events.ts      one entry point for new events: log, detect, seal
+  monitor.ts     automatic re-checks against the chain
+  notify.ts      webhook notifications
   cli/verify.ts        command-line verifier
   cli/verify-proof.ts     checks a single-line proof file against the chain
   cli/verify-evidence.ts  checks an incident evidence package against the chain

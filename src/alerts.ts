@@ -6,6 +6,7 @@ import { leafOf, readAll, type LogEntry } from "./logstore.js";
 import { exclusive } from "./registry.js";
 import { sealPending } from "./sealer.js";
 import { save, state, type AlertRecord, type EvidenceLine } from "./state.js";
+import { notify } from "./notify.js";
 import { checkLineProof, proofFor } from "./verifier.js";
 
 const failures = new Map<string, number[]>(); // ip -> timestamps of failed logins
@@ -99,6 +100,15 @@ async function raise(ip: string, now: number, triggerSeq: number): Promise<void>
     alert.tarVersion = version;
     alert.status = "registered";
     save();
+    void notify({
+      type: "threat.alert",
+      text: `LogSeal: ${indicator.name}. ${indicator.description} Shared via BCBCTI as ${tarId}.`,
+      ip,
+      indicator,
+      tarId,
+      tarVersion: version,
+      evidenceLines: evidence.map((e) => e.seq),
+    });
     // Keep the evidence as it is now: the package stays checkable even if the
     // log lines are edited or deleted later.
     try {

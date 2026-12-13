@@ -22,10 +22,17 @@ const lines = (list) => `line${list.length > 1 ? "s" : ""} ${list.join(", ")}`;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const short = (h, n = 10) => (h ? `${h.slice(0, n)}…${h.slice(-6)}` : "");
 const time = (iso) => new Date(iso).toLocaleTimeString([], { hour12: false });
+const ago = (iso) => {
+  const s = Math.max(0, Math.round((Date.now() - new Date(iso)) / 1000));
+  return s < 2 ? "just now" : s < 120 ? `${s} s ago` : `${Math.round(s / 60)} min ago`;
+};
 
 let status = null;
 let report = null; // last verification result
 let selectedSeq = null;
+let ipFilter = null; // show only this IP's lines in the security log
+let seenFindings = null;
+let flash = { seq: null, until: 0 }; // line highlighted after a jump from a finding // finding keys already shown, to announce new ones once
 const partnerChecks = {}; // alert id -> verification result
 let sealCount = 0; // for the "Verifying N batches…" label
 let alertIps = new Set(); // IPs named in alerts, to mark the attacker's lines
@@ -101,10 +108,13 @@ function renderLogs(logs) {
   });
   // Lines the verifier says were sealed but are no longer in the file.
   for (const seq of deletedSeqs) if (!present.has(seq)) rows.push({ seq, deleted: true });
-  const logRows = rows.filter((r) => !r.deleted).slice(-300).reverse();
-  const deletedRows = rows.filter((r) => r.deleted).sort((a, b) => b.seq - a.seq);
+  const shown = (r) => !ipFilter || r.ip === ipFilter;
+  const logRows = rows.filter((r) => !r.deleted && shown(r)).slice(-300).reverse();
+  const deletedRows = ipFilter ? [] : rows.filter((r) => r.deleted).sort((a, b) => b.seq - a.seq);
 
-  $("log-count").textContent = `${logs.length} lines`;
+  $("log-count").innerHTML = ipFilter
+    ? `<button class="filter-chip" id="clear-filter" title="Show all lines"><span class="mono">${esc(ipFilter)}</span> ${plural(logRows.length, "line")} <span aria-hidden="true">×</span></button>`
+    : `${logs.length} lines`;
   if (logs.length === 0 && deletedRows.length === 0) {
     $("log-rows").innerHTML = `<tr class="empty"><td colspan="7"><div class="empty-state"><img src="logo.svg" alt="" width="120" /><span>No log lines yet. Start traffic to begin.</span></div></td></tr>`;
     return;
@@ -120,20 +130,21 @@ function renderLogs(logs) {
   $("log-rows").innerHTML = display
     .map((r) => {
       if (r.deleted) {
-        return `<tr class="deleted" data-seq="${r.seq}"><td>${r.seq}</td><td colspan="6">Sealed line deleted from the log file</td></tr>`;
+        return `<tr class="deleted${r.seq === flash.seq && Date.now() < flash.until ? " flash" : ""}" data-seq="${r.seq}"><td>${r.seq}</td><td colspan="6">Sealed line deleted from the log file</td></tr>`;
       }
       const cls = [
         r.sealed ? "" : "unsealed",
         r.outcome === "failure" ? "failure" : "",
         ["modified", "reordered", "inserted"].includes(r.result) ? "modified" : "",
         r.seq === selectedSeq ? "selected" : "",
+        r.seq === flash.seq && Date.now() < flash.until ? "flash" : "",
         alertIps.has(r.ip) ? "attacker" : "",
         r.sealed && isFresh(r.version) ? "fresh" : "",
       ].join(" ");
       const flag = ["modified", "reordered", "inserted"].includes(r.result) ? ` <span class="flag">${r.result}</span>` : "";
       return `<tr class="${cls}" data-seq="${r.seq}" data-status="${esc(r.result)}">
         <td>${r.seq}</td><td>${time(r.ts)}</td><td title="${esc(r.event)}${r.outcome === "failure" ? " (failure)" : ""}">${esc(eventLabel(r.event, r.outcome))}${flag}</td>
-        <td>${esc(r.user)}</td><td class="mono">${esc(r.ip)}</td><td class="detail">${esc(r.detail)}</td>
+        <td>${esc(r.user)}</td><td class="mono"><button class="ip-link" data-ip="${esc(r.ip)}" title="Show only ${esc(r.ip)}">${esc(r.ip)}</button></td><td class="detail">${esc(r.detail)}</td>
         <td>${r.sealed ? r.version : "pending"}</td></tr>`;
     })
     .join("");
@@ -170,17 +181,17 @@ function renderSeals(seals) {
 // findings table. Colour is limited to the chips.
 function findingsFrom(r) {
   const out = [];
-  const add = (severity, type, where, detail) => out.push({ severity, type, where, detail });
+  const add = (severity, type, where, detail, seq = null) => out.push({ severity, type, where, detail, seq });
   for (const b of r.batches) {
     if (b.status === "record-altered") {
       add("Critical", "Stored record rewritten", `Batch v${b.version}`, "The stored batch record no longer matches its on-chain checksum");
       continue;
     }
     for (const l of b.lines) {
-      if (l.status === "modified") add("Critical", "Line modified", `Line ${l.seq}, batch v${b.version}`, "Content differs from its sealed fingerprint");
-      if (l.status === "deleted") add("Critical", "Line deleted", `Line ${l.seq}, batch v${b.version}`, "Sealed line is missing from the log file");
-      if (l.status === "inserted") add("Critical", "Line inserted", `Line ${l.seq}, batch v${b.version}`, "Line was never sealed in this batch");
-      if (l.status === "reordered") add("High", "Line out of order", `Line ${l.seq}, batch v${b.version}`, "Line was moved within the log file");
+      if (l.status === "modified") add("Critical", "Line modified", `Line ${l.seq}, batch v${b.version}`, "Content differs from its sealed fingerprint", l.seq);
+      if (l.status === "deleted") add("Critical", "Line deleted", `Line ${l.seq}, batch v${b.version}`, "Sealed line is missing from the log file", l.seq);
+      if (l.status === "inserted") add("Critical", "Line inserted", `Line ${l.seq}, batch v${b.version}`, "Line was never sealed in this batch", l.seq);
+      if (l.status === "reordered") add("High", "Line out of order", `Line ${l.seq}, batch v${b.version}`, "Line was moved within the log file", l.seq);
     }
     for (const u of b.unreadable) add("High", "Damaged line", `File line ${u.position}, batch v${b.version}`, "Not a valid log entry");
     if (!b.chainLinkOk) add("Critical", "Chain link broken", `Batch v${b.version}`, "Does not name the checksum of the batch before it");
@@ -209,8 +220,8 @@ function renderVerdict() {
   el.innerHTML = `
     <div class="panel-head">
       <div class="title-row"><h2>Integrity check</h2>${chip}</div>
-      <span class="muted small">Checked ${time(report.checkedAt)} against ${report.onChainVersions} on-chain versions of
-        <span class="mono">${esc(short((report.streamTarId ?? "").split(":").pop(), 8))}</span></span>
+      <span class="muted small" title="Checked at ${time(report.checkedAt)}">Checked ${ago(report.checkedAt)} against ${report.onChainVersions} on-chain versions of
+        <span class="mono">${esc(short((report.streamTarId ?? "").split(":").pop(), 8))}</span>${status?.verifyIntervalSeconds ? `, rechecked every ${status.verifyIntervalSeconds} s` : ""}</span>
     </div>
     <div class="stats">
       ${stat(checked, "lines checked")}
@@ -220,7 +231,7 @@ function renderVerdict() {
     </div>
     ${findings.length ? `<table class="findings">
       <thead><tr><th>Severity</th><th>Finding</th><th>Where</th><th>Detail</th></tr></thead>
-      <tbody>${findings.map((f) => `<tr><td><span class="sev ${f.severity.toLowerCase()}">${f.severity}</span></td>
+      <tbody>${findings.map((f) => `<tr${f.seq !== null ? ` class="jump" data-seq="${f.seq}" title="Show line ${f.seq} in the log"` : ""}><td><span class="sev ${f.severity.toLowerCase()}">${f.severity}</span></td>
         <td>${esc(f.type)}</td><td class="mono">${esc(f.where)}</td><td class="muted">${esc(f.detail)}</td></tr>`).join("")}</tbody>
     </table>` : ""}`;
 }
@@ -237,7 +248,7 @@ function renderAlerts(alerts) {
       return `<div class="alert">
         <div class="alert-head"><span class="sev high">High</span><span class="muted small">${time(a.createdAt)}, ${stateText.toLowerCase()}</span></div>
         <h3>${esc(kind)}</h3>
-        <div class="alert-ip mono">${esc(a.ip)}</div>
+        <button class="alert-ip mono" data-ip="${esc(a.ip)}" title="Show only this IP in the security log">${esc(a.ip)}</button>
         <dl class="kv">
           <dt>Evidence</dt><dd>${plural(a.evidence.length, "sealed line")} (${a.evidence.map((e) => e.seq).join(", ")})</dd>
           ${a.tarId ? `<dt>Alert TAR</dt><dd><a href="${safeHttpUrl(a.explorerUrl)}" target="_blank" rel="noopener">${esc(short(a.tarId.split(":").pop(), 10))}</a></dd>` : ""}
@@ -459,7 +470,8 @@ window.addEventListener("resize", () => renderTimeline());
 
 async function refresh() {
   try {
-    const [logs, seals, alerts] = await Promise.all([api("/logs"), api("/seals"), api("/alerts")]);
+    const [logs, seals, alerts, latest] = await Promise.all([api("/logs"), api("/seals"), api("/alerts"), api("/verify/latest")]);
+    if (latest.report && (!report || latest.report.checkedAt > report.checkedAt)) setReport(latest.report, true);
     alertIps = new Set(alerts.map((a) => a.ip));
     const versions = seals.map((x) => x.version);
     if (knownVersions) for (const v of versions) if (!knownVersions.has(v)) freshUntil.set(v, Date.now() + FRESH_MS);
@@ -546,13 +558,50 @@ $("logging").onclick = (e) =>
 $("verify").onclick = (e) =>
   action(e.target, () => `Verifying ${sealCount === 1 ? "1 batch" : `${sealCount} batches`}…`, async () => {
     // Verification only reads; it never seals or changes anything.
-    report = await api("/verify", { method: "POST" });
+    setReport(await api("/verify", { method: "POST" }), false);
   });
+
+// A new report, from the Verify button or the server's automatic check. New
+// findings from an automatic check are announced: nobody asked for them.
+function setReport(next, automatic) {
+  const keys = findingsFrom(next).map((f) => `${f.type}|${f.where}`);
+  const fresh = seenFindings ? keys.filter((k) => !seenFindings.has(k)) : [];
+  seenFindings = new Set(keys);
+  report = next;
+  if (automatic && fresh.length) notice(`Automatic check found ${plural(fresh.length, "new finding")}. See Integrity check.`, "error");
+}
+
+function setIpFilter(ip) {
+  ipFilter = ip;
+  refresh();
+  if (ip) $("log-rows").closest(".panel").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// Scrolls to a line and flashes it. Clears the IP filter if it hides the line.
+function jumpToLine(seq) {
+  ipFilter = null;
+  flash = { seq, until: Date.now() + 2500 };
+  refresh().then(() => document.querySelector(`#log-rows tr[data-seq="${seq}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+}
+
+$("alerts").addEventListener("click", (e) => {
+  const ip = e.target.closest("[data-ip]")?.dataset.ip;
+  if (ip) setIpFilter(ipFilter === ip ? null : ip);
+});
+$("verdict").addEventListener("click", (e) => {
+  const tr = e.target.closest("tr.jump");
+  if (tr) jumpToLine(Number(tr.dataset.seq));
+});
+$("log-count").addEventListener("click", (e) => {
+  if (e.target.closest("#clear-filter")) setIpFilter(null);
+});
 $("reset").onclick = (e) =>
   action(e.target, null, async () => {
     if (!confirm("Start a new log stream? The current log and its seals are cleared from this dashboard.")) return;
     await api("/reset", { method: "POST" });
     report = null;
+    seenFindings = null;
+    ipFilter = null;
     closeProof();
     Object.keys(partnerChecks).forEach((k) => delete partnerChecks[k]);
   });
@@ -565,6 +614,8 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("proof-panel").hidden) closeProof();
 });
 $("log-rows").addEventListener("click", (e) => {
+  const ip = e.target.closest(".ip-link")?.dataset.ip;
+  if (ip) return setIpFilter(ipFilter === ip ? null : ip);
   const tr = e.target.closest("tr[data-seq]");
   if (tr && !tr.classList.contains("deleted") && tr.dataset.status !== "inserted") showProof(Number(tr.dataset.seq));
 });
