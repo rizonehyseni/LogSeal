@@ -75,6 +75,18 @@ function Read-EventFields($EventRecord) {
   return $fields
 }
 
+function Get-HostIPv4 {
+  try {
+    $addresses = @(Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred -ErrorAction Stop |
+      Where-Object { $_.IPAddress -ne "127.0.0.1" -and $_.IPAddress -notlike "169.254.*" } |
+      Sort-Object InterfaceIndex)
+    if ($addresses.Count) { return [string]$addresses[0].IPAddress }
+  } catch {
+    Write-Warning "Could not read a local IPv4 address; using loopback for local Windows events. $($_.Exception.Message)"
+  }
+  return "127.0.0.1"
+}
+
 function Get-CurrentQueueLength {
   if (-not [System.IO.File]::Exists($queuePath)) { return 0 }
   return @([System.IO.File]::ReadAllLines($queuePath, $utf8) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }).Count
@@ -115,6 +127,7 @@ try {
 }
 $retryDelay = 1
 $nextRetry = [DateTime]::MinValue
+$hostIPv4 = Get-HostIPv4
 Write-Host "Forwarding Windows Security login events to $Endpoint. Spool: $SpoolDirectory. Press Ctrl+C to stop."
 
 while ($true) {
@@ -132,15 +145,20 @@ while ($true) {
       foreach ($eventRecord in $newEvents) {
         $fields = Read-EventFields $eventRecord
         $username = $fields["TargetUserName"]
-        $ip = $fields["IpAddress"]
-        if (-not $ip -or $ip -eq "-") { $ip = "unknown" }
+        $ip = $null
+        foreach ($ipField in @("IpAddress", "SourceNetworkAddress", "ClientAddress", "CallerIpAddress")) {
+          if ($fields[$ipField] -and $fields[$ipField] -ne "-") { $ip = $fields[$ipField]; break }
+        }
+        $ipSource = "event"
+        if (-not $ip) { $ip = $hostIPv4; $ipSource = "host" }
         $payload = @{
           event_type = [string]$eventRecord.Id
           username   = $username
           source_ip  = $ip
+          ip_source  = $ipSource
           timestamp  = $eventRecord.TimeCreated.ToUniversalTime().ToString("o")
           event_id   = [string]$eventRecord.RecordId
-          detail     = "Windows Security event $($eventRecord.Id)"
+          detail     = if ($ipSource -eq "host") { "Windows Security event $($eventRecord.Id); remote IP unavailable, host IP used" } else { "Windows Security event $($eventRecord.Id)" }
         }
         Add-DurableJsonLine -Path $queuePath -Value $payload
         $cursor = [long]$eventRecord.RecordId
