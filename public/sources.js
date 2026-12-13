@@ -104,6 +104,16 @@
       return;
     }
     tokenRequired = data.ingestTokenRequired;
+    const health = data.health ?? {};
+    const sealStatus = health.sealStatus ?? "unknown";
+    const sealTone = sealStatus === "healthy" ? "ok" : sealStatus === "retrying" ? "warn" : "bad";
+    const healthPanel = `<div class="src-health">
+      <span><strong>Pending seals</strong> ${Number(health.pendingEvents ?? 0)}</span>
+      <span><strong>Last event</strong> ${esc(ago(health.lastReceivedAt))}</span>
+      <span><strong>Last seal</strong> ${esc(ago(health.lastSealAt))}</span>
+      <span><strong>Sealing</strong> <i class="src-status ${sealTone}">${esc(sealStatus)}</i></span>
+      ${health.lastSealError ? `<p class="bad-text small">${esc(health.lastSealError)}${health.retryInMs ? ` · retry in ${esc(Math.ceil(health.retryInMs / 1000))} s` : ""}</p>` : ""}
+    </div>`;
     const rows = data.sources
       .slice()
       .sort((a, b) => (b.lastEventAt ?? "").localeCompare(a.lastEventAt ?? ""))
@@ -115,7 +125,7 @@
       })
       .join("");
     body.innerHTML = `
-      <p class="muted small">Every source that sends events to LogSeal. Each event is sealed the same way, whatever its source.</p>
+      ${healthPanel}
       ${rows
         ? `<table class="src-table"><thead><tr><th>Source</th><th>Status</th><th>Last event</th><th class="num">Events</th></tr></thead><tbody>${rows}</tbody></table>`
         : `<div class="empty-state"><img src="favicon.svg" alt="" width="56" /><span>No sources yet.</span></div>`}
