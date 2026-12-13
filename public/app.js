@@ -39,6 +39,8 @@ function renderStatus() {
     (status.bcbcti.enabled ? svc("BCBCTI", status.bcbcti.up) : "");
   $("traffic").textContent = status.trafficRunning ? "Stop traffic" : "Start traffic";
   $("demo-bar").hidden = !status.demoControls;
+  $("logging").textContent = status.loggingStopped ? "Restart logging" : "Stop logging";
+  $("traffic").disabled = status.loggingStopped;
   document.body.classList.toggle("with-demo-bar", status.demoControls);
   const link = $("tar-link");
   if (status.streamTarId) {
@@ -134,7 +136,7 @@ function renderSeals(seals) {
         const link = s.version > 1 ? `<span class="link ${b && !b.chainLinkOk && b.status !== "record-altered" ? "broken" : ""}" aria-hidden="true"></span>` : "";
         return `<li class="${[bad ? "bad" : "", isFresh(s.version) ? "fresh" : ""].join(" ")}">
           <span class="v">v${s.version}</span>
-          <span><span>${s.firstSeq === s.lastSeq ? `Line ${s.firstSeq}` : `Lines ${s.firstSeq}–${s.lastSeq}`}</span><br><span class="sum" title="${s.checksum}">${short(s.checksum.toLowerCase(), 14)}</span></span>
+          <span><span>${s.count === 0 ? "Heartbeat, no new lines" : s.firstSeq === s.lastSeq ? `Line ${s.firstSeq}` : `Lines ${s.firstSeq}–${s.lastSeq}`}</span><br><span class="sum" title="${s.checksum}">${short(s.checksum.toLowerCase(), 14)}</span></span>
           <span class="state ${b ? (bad ? "bad" : "ok") : ""}">${state}</span>${link}</li>`;
       })
       .join("") || `<li><span></span><span class="muted">Nothing sealed yet.</span><span></span></li>`;
@@ -155,7 +157,7 @@ function renderVerdict() {
     el.innerHTML = `<strong>Nothing sealed yet.</strong>`;
     return;
   }
-  if (s.tampered === 0 && s.unreadable === 0) {
+  if (s.tampered === 0 && s.unreadable === 0 && s.gaps === 0) {
     const checked = report.batches.reduce((n, b) => n + b.lines.length, 0);
     el.className = "verdict ok";
     el.innerHTML = `<strong>All ${checked} sealed lines in ${s.intact} batches match the blockchain.</strong>
@@ -181,11 +183,23 @@ function renderVerdict() {
       parts.push(`Batch ${b.version}: ${bits.join(", ")}.`);
     }
   }
+  for (const g of report.gaps) {
+    parts.push(
+      g.beforeVersion === null
+        ? `Logging stopped: no seal since ${time(g.from)} (${g.seconds} s).`
+        : `Logging stopped: no seal between ${time(g.from)} and ${time(g.to)} (${g.seconds} s).`,
+    );
+  }
   const sealedDamage = report.batches.reduce((n, b) => n + b.unreadable.length, 0);
   if (s.unreadable > sealedDamage) parts.push(`${plural(s.unreadable - sealedDamage, "damaged line")} after the last sealed batch.`);
   if (report.unsealedLines) parts.push(pendingNote().trim());
   el.className = "verdict bad";
-  el.innerHTML = `<strong>${s.tampered ? `Tampering detected in ${s.tampered} of ${report.batches.length} batches.` : "Damaged lines found in the log file."}</strong>
+  const headline = s.tampered
+    ? `Tampering detected in ${s.tampered} of ${report.batches.length} batches.`
+    : s.unreadable
+      ? "Damaged lines found in the log file."
+      : "Logging was switched off.";
+  el.innerHTML = `<strong>${headline}</strong>
     <div class="detail">${parts.map(esc).join("<br>")}</div>`;
 }
 
@@ -340,6 +354,12 @@ $("forge").onclick = (e) =>
         ? `The attacker rewrote the stored record of batch ${r.forgedVersions.join(", ")}${r.registryCopyForged ? " in LogSeal and in the Registry" : " in LogSeal"}.`
         : "No edited lines to cover up. Edit the log file first.",
     );
+  });
+$("logging").onclick = (e) =>
+  action(e.target, null, async () => {
+    const stop = !status?.loggingStopped;
+    await api("/logging", { method: "POST", body: { on: !stop } });
+    notice(stop ? "The attacker stopped the logging agent. Nothing is logged or sealed now." : "Logging restarted.");
   });
 $("verify").onclick = (e) =>
   action(e.target, () => `Verifying ${sealCount === 1 ? "1 batch" : `${sealCount} batches`}…`, async () => {

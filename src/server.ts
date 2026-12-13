@@ -8,7 +8,7 @@ import { chainId, explorerAddressUrl, onChainVersionCount } from "./chain.js";
 import { config } from "./config.js";
 import { clear, leafOf, readAll } from "./logstore.js";
 import { registry } from "./registry.js";
-import { ensureProfile, lastSealedSeq, sealIfDue, sealPending } from "./sealer.js";
+import { ensureProfile, lastSealedSeq, sealIfDue, sealingPaused, sealPending, setSealingPaused } from "./sealer.js";
 import { forgeRecords, hideTracks, runAttack, startTraffic, stopTraffic, trafficRunning } from "./simulate.js";
 import { resetStream, save, state } from "./state.js";
 import { checkLineProof, proofFor, verifyAll } from "./verifier.js";
@@ -36,6 +36,8 @@ app.get(
       streamExplorerUrl: state.streamTarId ? explorerAddressUrl(state.streamTarId) : null,
       trafficRunning: trafficRunning(),
       demoControls: config.demoControls,
+      loggingStopped: sealingPaused(),
+      sealIntervalSeconds: config.sealIntervalMs / 1000,
     });
   }),
 );
@@ -136,8 +138,17 @@ app.post(
   }),
 );
 
+// Demo: the intruder stops the logging agent, so nothing is logged or sealed.
+app.post("/api/logging", demoOnly, (req, res) => {
+  const on = Boolean(req.body?.on);
+  if (!on) stopTraffic();
+  setSealingPaused(!on);
+  res.json({ loggingStopped: sealingPaused() });
+});
+
 app.post("/api/reset", demoOnly, (_req, res) => {
   stopTraffic();
+  setSealingPaused(false);
   clear();
   resetStream();
   resetDetector();

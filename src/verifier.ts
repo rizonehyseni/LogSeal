@@ -1,4 +1,5 @@
-import { onChainChecksum, onChainVersionCount } from "./chain.js";
+import { anchorTimes, onChainChecksum, onChainVersionCount } from "./chain.js";
+import { config } from "./config.js";
 import { checksumOf, sameChecksum, sha256Hex } from "./hash.js";
 import { leafOf, readAll, readFile, type LogEntry, type UnreadableLine } from "./logstore.js";
 import { registry } from "./registry.js";
@@ -24,6 +25,8 @@ export interface BatchResult {
   // previousChecksum in this batch equals the on-chain checksum of the batch before.
   chainLinkOk: boolean;
   status: "intact" | "tampered" | "record-altered";
+  heartbeat: boolean; // empty batch sealed while nothing was logged
+  sealedAt: string | null; // from the verified record
   lines: LineResult[];
   // Lines in this batch's part of the file that are not valid log entries.
   unreadable: UnreadableLine[];
@@ -36,6 +39,8 @@ export interface VerifyReport {
   batches: BatchResult[];
   unsealedLines: number;
   unreadableLines: UnreadableLine[];
+  // Periods with no seal at all: sealing, and so logging, was stopped.
+  gaps: SealGap[];
   summary: {
     intact: number;
     tampered: number;
@@ -44,7 +49,17 @@ export interface VerifyReport {
     inserted: number;
     reordered: number;
     unreadable: number;
+    gaps: number;
   };
+}
+
+export interface SealGap {
+  afterVersion: number;
+  beforeVersion: number | null; // null: no seal since, up to now
+  from: string;
+  to: string | null;
+  seconds: number;
+  clock: "chain" | "sealer"; // chain: block timestamps of the anchors
 }
 
 export async function verifyAll(): Promise<VerifyReport> {
@@ -56,7 +71,8 @@ export async function verifyAll(): Promise<VerifyReport> {
     batches: [],
     unsealedLines: 0,
     unreadableLines: [],
-    summary: { intact: 0, tampered: 0, modified: 0, deleted: 0, inserted: 0, reordered: 0, unreadable: 0 },
+    gaps: [],
+    summary: { intact: 0, tampered: 0, modified: 0, deleted: 0, inserted: 0, reordered: 0, unreadable: 0, gaps: 0 },
   };
   const { entries, unreadable } = readFile();
   report.unreadableLines = unreadable;
@@ -88,6 +104,8 @@ export async function verifyAll(): Promise<VerifyReport> {
   }
 
   report.unsealedLines = entries.filter((e) => e.seq > lastSealedSeq).length;
+  report.gaps = await findGaps(tarId, report.batches);
+  report.summary.gaps = report.gaps.length;
   for (const b of report.batches) {
     if (b.status === "intact") report.summary.intact++;
     else report.summary.tampered++;
@@ -144,6 +162,8 @@ async function verifyBatch(
       registryMatchesChain,
       chainLinkOk: false,
       status: "record-altered",
+      heartbeat: false,
+      sealedAt: null,
       lines: [],
       unreadable,
     };
@@ -190,9 +210,53 @@ async function verifyBatch(
     registryMatchesChain,
     chainLinkOk,
     status: !registryMatchesChain ? "record-altered" : clean && chainLinkOk ? "intact" : "tampered",
+    heartbeat: payload.heartbeat === true,
+    sealedAt: payload.sealedAt ?? null,
     lines,
     unreadable,
   };
+}
+
+/**
+ * The sealer anchors something at least every seal interval: lines, or an
+ * empty heartbeat. Two anchors further apart than 2 x interval + grace mean
+ * sealing stopped in between. Between anchors the chain's block timestamps
+ * are used, so batches added later with invented times cannot fill a gap.
+ */
+async function findGaps(tarId: string, batches: BatchResult[]): Promise<SealGap[]> {
+  if (config.sealIntervalMs <= 0 || batches.length === 0) return [];
+  const limit = 2 * config.sealIntervalMs + config.gapGraceMs;
+  const gaps: SealGap[] = [];
+  // One clock for all anchors: the chain's, unless it is missing any of them.
+  const fromChain = await anchorTimes(tarId);
+  const chainTimes = fromChain && batches.every((b) => fromChain.has(b.version)) ? fromChain : null;
+  const timeOf = (b: BatchResult) => (chainTimes ? chainTimes.get(b.version)! : b.sealedAt ? Date.parse(b.sealedAt) : null);
+  for (let i = 1; i < batches.length; i++) {
+    const a = timeOf(batches[i - 1]);
+    const b = timeOf(batches[i]);
+    if (a === null || b === null || b - a <= limit) continue;
+    gaps.push({
+      afterVersion: batches[i - 1].version,
+      beforeVersion: batches[i].version,
+      from: new Date(a).toISOString(),
+      to: new Date(b).toISOString(),
+      seconds: Math.round((b - a) / 1000),
+      clock: chainTimes ? "chain" : "sealer",
+    });
+  }
+  // Still stopped: compare the last verified seal time with now on this machine.
+  const last = batches.at(-1)!;
+  if (last.sealedAt && Date.now() - Date.parse(last.sealedAt) > limit) {
+    gaps.push({
+      afterVersion: last.version,
+      beforeVersion: null,
+      from: last.sealedAt,
+      to: null,
+      seconds: Math.round((Date.now() - Date.parse(last.sealedAt)) / 1000),
+      clock: "sealer",
+    });
+  }
+  return gaps;
 }
 
 /** Damaged lines that sit where this batch's lines are in the file. */

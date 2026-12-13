@@ -24,6 +24,10 @@ export const config = {
   // ...or when its oldest line has waited this long, so new lines are never
   // unprotected for more than this. 0 turns the timer off.
   sealIntervalMs: Number(env.SEAL_INTERVAL_SECONDS ?? 30) * 1000,
+  // The sealer also seals an empty heartbeat batch when no lines arrived for a
+  // seal interval. A longer gap between two anchors on the chain than
+  // 2 x interval + this grace means sealing (and so logging) was stopped.
+  gapGraceMs: Number(env.GAP_GRACE_SECONDS ?? 15) * 1000,
   // Brute-force rule: this many failed logins from one IP within the window.
   bruteForceThreshold: Number(env.BRUTE_FORCE_THRESHOLD ?? 5),
   bruteForceWindowMs: Number(env.BRUTE_FORCE_WINDOW_SECONDS ?? 60) * 1000,

@@ -25,6 +25,7 @@ export interface SealPayload {
   leaves: string[];
   previousChecksum: string | null;
   sealedAt: string;
+  heartbeat?: true; // empty batch: sealing was running, nothing was logged
 }
 
 /** Position of a line's fingerprint in a sealed batch, or -1 if the batch did not seal it. */
