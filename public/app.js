@@ -1189,6 +1189,18 @@ document.addEventListener("keydown", (e) => {
   if (!$("findings-panel").hidden) closeFindings();
   if (!$("incident-panel").hidden) closeIncident();
 });
+// Close an open side panel when the user taps anywhere outside it. Use
+// pointerdown so clicking a control that opens another panel still works.
+document.addEventListener("pointerdown", (e) => {
+  const target = e.target;
+  if (!(target instanceof Node)) return;
+  document.querySelectorAll(".drawer:not([hidden])").forEach((drawer) => {
+    if (drawer.contains(target)) return;
+    const closeButton = document.getElementById(`${drawer.id.replace(/-panel$/, "")}-close`);
+    if (closeButton) closeButton.click();
+    else drawer.hidden = true;
+  });
+});
 $("log-rows").addEventListener("click", (e) => {
   const ip = e.target.closest(".ip-link")?.dataset.ip;
   if (ip) return setIpFilter(filterQuery === `ip=${ip}` ? null : ip);
