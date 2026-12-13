@@ -158,7 +158,7 @@ function lineResults() {
 
 // Log filter: field=pattern conditions separated by spaces, * as a wildcard.
 // A bare pattern matches the IP. event= matches the raw name or the label shown.
-const FILTER_FIELDS = new Set(["ip", "user", "event", "outcome", "detail"]);
+const FILTER_FIELDS = new Set(["ip", "user", "event", "outcome", "detail", "status"]);
 function parseLogFilter(query) {
   const terms = [];
   for (const token of query.trim().split(/\s+/).filter(Boolean)) {
@@ -173,8 +173,11 @@ function parseLogFilter(query) {
   }
   return { terms, error: "" };
 }
+// status=changed (changed, deleted, inserted or moved after sealing), status=sealed, status=pending.
+const CHANGED = new Set(["modified", "deleted", "inserted", "reordered"]);
+const statusOf = (row) => (row.deleted || CHANGED.has(row.result) ? ["changed", row.deleted ? "deleted" : row.result] : [row.sealed ? "sealed" : "pending"]);
 const fieldValues = (row, field) =>
-  field === "event" ? [row.event, eventLabel(row.event, row.outcome)] : [String(row[field] ?? "")];
+  field === "event" ? [row.event, eventLabel(row.event, row.outcome)] : field === "status" ? statusOf(row) : [String(row[field] ?? "")];
 
 function renderLogs(logs) {
   const results = lineResults();
@@ -194,8 +197,11 @@ function renderLogs(logs) {
   const inSelectedTime = (r) => !selectedTimeRange || (Date.parse(r.ts) >= selectedTimeRange.from && Date.parse(r.ts) < selectedTimeRange.to);
   const matches = (r) => !filter.error && inSelectedTime(r) && filter.terms.every(({ field, matcher }) => fieldValues(r, field).some((v) => matcher.test(v)));
   const logRows = rows.filter((r) => !r.deleted && matches(r)).slice(-300).reverse();
-  const deletedRows = active || selectedTimeRange ? [] : rows.filter((r) => r.deleted).sort((a, b) => b.seq - a.seq);
+  // Deleted lines have no content: they show unfiltered, or under a status-only filter (e.g. status=changed).
+  const statusOnly = active && !filter.error && filter.terms.every((t) => t.field === "status");
+  const deletedRows = selectedTimeRange || (active && !statusOnly) ? [] : rows.filter((r) => r.deleted && (!active || matches(r))).sort((a, b) => b.seq - a.seq);
 
+  document.querySelectorAll("#quick-filters [data-q]").forEach((b) => b.classList.toggle("active", b.dataset.q === filterQuery.trim()));
   $("filter-error").textContent = filter.error;
   $("filter-error").hidden = !filter.error;
   $("log-filter").setAttribute("aria-invalid", filter.error ? "true" : "false");
@@ -1083,6 +1089,14 @@ $("incident").addEventListener("click", (e) => {
   const li = e.target.closest("li.jump");
   if (li) jumpToLine(Number(li.dataset.seq));
 });
+// Quick filters on the Security log page: each one fills in the search box.
+document.querySelectorAll("#quick-filters [data-q]").forEach((b) =>
+  b.addEventListener("click", () => {
+    filterQuery = b.dataset.q;
+    $("log-filter").value = filterQuery;
+    renderLogs(currentLogEntries);
+  }),
+);
 $("log-filter").addEventListener("input", (e) => {
   filterQuery = e.target.value;
   renderLogs(currentLogEntries);

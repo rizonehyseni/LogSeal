@@ -573,3 +573,9 @@ body, .top, .grid, .integrity, .control-bar, .page-view { transition: margin-lef
 @media (min-width: 1101px) {
   .alerts-panel .alerts { max-height: 600px; }
 }
+
+/* Security log page: quick filters, and the table fills the window */
+.quick-filters { display: none; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+#logs-page-host .quick-filters { display: flex; }
+.quick-filters button.active { border-color: var(--brand); background: rgba(36, 94, 231, 0.14); }
+#logs-page-host .table-wrap { max-height: calc(100vh - 300px); min-height: 400px; }
