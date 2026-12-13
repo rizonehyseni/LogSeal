@@ -101,12 +101,13 @@ function lineResults() {
 const FILTER_FIELDS = new Set(["ip", "user", "event", "outcome", "detail"]);
 function parseLogFilter(query) {
   const terms = [];
-  for (const token of query.trim().split(/\s+/).filter(Boolean)) {
+  const tokens = query.replace(/\s*\+\s*/g, " ").trim().split(/\s+/).filter(Boolean);
+  for (const token of tokens) {
     const split = token.indexOf("=");
     const field = (split < 0 ? "ip" : token.slice(0, split)).toLowerCase();
     const pattern = split < 0 ? token : token.slice(split + 1);
     if (!FILTER_FIELDS.has(field) || !pattern) {
-      return { terms: [], error: "Use ip=10.* or user=arta*. Separate conditions with spaces." };
+      return { terms: [], error: "Use ip=10.* + user=arta*. Join conditions with + or spaces." };
     }
     const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
     terms.push({ field, matcher: new RegExp(`^${escaped}$`, "i") });

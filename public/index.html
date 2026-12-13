@@ -54,7 +54,7 @@
         <h2>Security log <span class="stream" id="stream"></span></h2>
         <div class="log-tools">
           <label class="sr-only" for="log-filter">Filter security log</label>
-          <input id="log-filter" type="search" placeholder="ip=10.*" title="Filter by field, e.g. ip=10.* or user=arta*. Use * as a wildcard; separate conditions with spaces." autocomplete="off" spellcheck="false" />
+          <input id="log-filter" type="search" placeholder="ip=10.* + user=arta*" title="Filter by field; use * as a wildcard and + to join conditions, e.g. ip=10.* + user=arta*." autocomplete="off" spellcheck="false" />
           <button class="small quiet" id="clear-log-filter" type="button" disabled>Clear</button>
           <span class="muted" id="log-count"></span>
         </div>
