@@ -101,16 +101,19 @@ function lineResults() {
 const FILTER_FIELDS = new Set(["ip", "user", "event", "outcome", "detail"]);
 function parseLogFilter(query) {
   const terms = [];
-  const tokens = query.replace(/\s*\+\s*/g, " ").trim().split(/\s+/).filter(Boolean);
+  const tokens = query.trim().split(/\s+\+\s+/).filter(Boolean);
   for (const token of tokens) {
     const split = token.indexOf("=");
     const field = (split < 0 ? "ip" : token.slice(0, split)).toLowerCase();
     const pattern = split < 0 ? token : token.slice(split + 1);
     if (!FILTER_FIELDS.has(field) || !pattern) {
-      return { terms: [], error: "Use ip=10.* + user=arta*. Join conditions with + or spaces." };
+      return { terms: [], error: "Use field=regex, e.g. ip=^10\\. + user=arta.*. Join conditions with +." };
     }
-    const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
-    terms.push({ field, matcher: new RegExp(`^${escaped}$`, "i") });
+    try {
+      terms.push({ field, matcher: new RegExp(pattern, "i") });
+    } catch (error) {
+      return { terms: [], error: `Invalid regular expression: ${error.message}` };
+    }
   }
   return { terms, error: "" };
 }
