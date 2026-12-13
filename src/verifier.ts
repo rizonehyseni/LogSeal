@@ -1,7 +1,8 @@
-import { onChainChecksum, onChainVersionCount } from "./chain.js";
+import { chainId, onChainChecksum, onChainVersionCount } from "./chain.js";
+import { config } from "./config.js";
 import { checksumOf, sameChecksum, sha256Hex } from "./hash.js";
 import { leafOf, readAll, readFile, type LogEntry, type UnreadableLine } from "./logstore.js";
-import { registry } from "./registry.js";
+import { parseTarId, registry } from "./registry.js";
 import { leafIndex, state, type SealPayload } from "./state.js";
 
 export type LineStatus = "intact" | "modified" | "deleted" | "inserted" | "reordered";
@@ -27,7 +28,11 @@ export interface BatchResult {
   lines: LineResult[];
   // Lines in this batch's part of the file that are not valid log entries.
   unreadable: UnreadableLine[];
+  sealedAt: string | null;
+  heartbeat: boolean;
 }
+
+export interface SealGap { from: string; to: string; seconds: number }
 
 export interface VerifyReport {
   streamTarId: string | null;
@@ -36,6 +41,7 @@ export interface VerifyReport {
   batches: BatchResult[];
   unsealedLines: number;
   unreadableLines: UnreadableLine[];
+  gaps: SealGap[];
   summary: {
     intact: number;
     tampered: number;
@@ -44,6 +50,7 @@ export interface VerifyReport {
     inserted: number;
     reordered: number;
     unreadable: number;
+    gaps: number;
   };
 }
 
@@ -56,7 +63,8 @@ export async function verifyAll(): Promise<VerifyReport> {
     batches: [],
     unsealedLines: 0,
     unreadableLines: [],
-    summary: { intact: 0, tampered: 0, modified: 0, deleted: 0, inserted: 0, reordered: 0, unreadable: 0 },
+    gaps: [],
+    summary: { intact: 0, tampered: 0, modified: 0, deleted: 0, inserted: 0, reordered: 0, unreadable: 0, gaps: 0 },
   };
   const { entries, unreadable } = readFile();
   report.unreadableLines = unreadable;
@@ -87,6 +95,21 @@ export async function verifyAll(): Promise<VerifyReport> {
     if (result.lastSeq) lastSealedSeq = Math.max(lastSealedSeq, result.lastSeq);
   }
 
+  // Heartbeat records make silence visible. Their timestamps are part of the
+  // chain-anchored payload, but originate from LogSeal's clock, not a trusted
+  // timestamping authority.
+  if (config.sealIntervalMs > 0) {
+    const thresholdSeconds = (config.sealIntervalMs * 2) / 1000;
+    const timed = report.batches.filter((b) => b.sealedAt && Number.isFinite(Date.parse(b.sealedAt)));
+    const noteGap = (from: number, to: number) => {
+      const seconds = Math.floor((to - from) / 1000);
+      if (seconds > thresholdSeconds) report.gaps.push({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), seconds });
+    };
+    for (let i = 1; i < timed.length; i++) noteGap(Date.parse(timed[i - 1].sealedAt!), Date.parse(timed[i].sealedAt!));
+    if (timed.length) noteGap(Date.parse(timed.at(-1)!.sealedAt!), Date.now());
+  }
+  report.summary.gaps = report.gaps.length;
+
   report.unsealedLines = entries.filter((e) => e.seq > lastSealedSeq).length;
   for (const b of report.batches) {
     if (b.status === "intact") report.summary.intact++;
@@ -98,6 +121,7 @@ export async function verifyAll(): Promise<VerifyReport> {
       if (l.status === "reordered") report.summary.reordered++;
     }
   }
+  report.summary.tampered += report.gaps.length;
   return report;
 }
 
@@ -146,6 +170,8 @@ async function verifyBatch(
       status: "record-altered",
       lines: [],
       unreadable,
+      sealedAt: null,
+      heartbeat: false,
     };
   }
 
@@ -158,7 +184,9 @@ async function verifyBatch(
 
   // 2. Does every log line on disk match its sealed fingerprint?
   const lines: LineResult[] = [];
-  const inRange = entries.filter((e) => e.seq >= payload!.firstSeq && e.seq <= payload!.lastSeq);
+  const inRange = payload.heartbeat
+    ? []
+    : entries.filter((e) => e.seq >= payload!.firstSeq && e.seq <= payload!.lastSeq);
   const seqs = payload.seqs ?? payload.leaves.map((_, i) => payload!.firstSeq + i);
   const seen = new Set<number>();
   payload.leaves.forEach((sealedLeaf, i) => {
@@ -179,7 +207,7 @@ async function verifyBatch(
   // Lines inside the batch's range whose sequence number it never sealed.
   for (const e of inRange) if (!seqs.includes(e.seq)) lines.push({ seq: e.seq, status: "inserted", currentLeaf: leafOf(e) });
 
-  const unreadable = unreadableIn(unreadableAll, payload.firstSeq, payload.lastSeq);
+  const unreadable = payload.heartbeat ? [] : unreadableIn(unreadableAll, payload.firstSeq, payload.lastSeq);
   const clean = lines.every((l) => l.status === "intact") && unreadable.length === 0;
   return {
     version,
@@ -192,6 +220,8 @@ async function verifyBatch(
     status: !registryMatchesChain ? "record-altered" : clean && chainLinkOk ? "intact" : "tampered",
     lines,
     unreadable,
+    sealedAt: payload.sealedAt ?? null,
+    heartbeat: payload.heartbeat === true,
   };
 }
 
@@ -233,6 +263,8 @@ export async function checkLineProof(proof: LineProof) {
   const sealedLeaf = index >= 0 ? payload.leaves[index] : null;
   const batchChecksum = "0x" + sha256Hex(proof.batchRecord);
   const chainChecksum = await onChainChecksum(proof.tarId, proof.version);
+  const actualChainId = await chainId();
+  const expectedChainId = parseTarId(proof.tarId).chainId;
   return {
     seq: proof.entry.seq,
     tarId: proof.tarId,
@@ -243,6 +275,9 @@ export async function checkLineProof(proof: LineProof) {
     batchChecksum,
     chainChecksum,
     batchMatchesChain: sameChecksum(batchChecksum, chainChecksum),
+    rightNetwork: actualChainId === expectedChainId,
+    actualChainId,
+    expectedChainId,
     // Other lines of the batch appear only as salted fingerprints.
     otherLinesDisclosed: 0,
   };
