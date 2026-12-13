@@ -619,3 +619,7 @@ tr.attacker td.mono { color: var(--text); }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #2e2e2e; border-radius: 8px; }
 ::-webkit-scrollbar-thumb:hover { background: #444; }
+/* Wider right column on bigger screens: alerts and sealed batches get room */
+@media (min-width: 1101px) {
+  .grid { grid-template-columns: minmax(0, 1fr) clamp(420px, 30vw, 560px); }
+}
