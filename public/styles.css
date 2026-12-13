@@ -1,3 +1,9 @@
+@font-face {
+  font-family: "Syne";
+  src: url("fonts/syne-800.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+} /* Syne, SIL Open Font License 1.1: fonts/Syne-OFL.txt */
 :root {
   --bg: #0e1116;
   --panel: #161b22;
@@ -21,6 +27,7 @@ a:hover { text-decoration: underline; }
 h1, h2 { margin: 0; font-weight: 600; }
 h1 { font-size: 22px; display: flex; align-items: center; gap: 10px; }
 .logo { display: block; }
+.wordmark { font-family: "Syne", var(--sans); font-weight: 800; font-size: 24px; letter-spacing: 0.01em; }
 h2 { font-size: 15px; }
 .muted { color: var(--muted); }
 .mono { font-family: var(--mono); }
@@ -31,7 +38,7 @@ h2 { font-size: 15px; }
   padding: 16px 24px; border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; align-items: center; gap: 14px; }
-.stream { color: var(--muted); font-family: var(--mono); font-size: 13px; }
+.stream { color: var(--muted); font-family: var(--mono); font-size: 13px; max-width: 36vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .services { display: flex; gap: 14px; font-size: 13px; color: var(--muted); }
 .top-right { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; font-size: 13px; }
 .svc::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--bad); }

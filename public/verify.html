@@ -6,6 +6,8 @@
   <title>LogSeal proof check</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <style>
+    @font-face { font-family: "Syne"; src: url("fonts/syne-800.woff2") format("woff2"); font-weight: 800; font-display: swap; } /* SIL OFL 1.1 */
+    .wordmark { font-family: "Syne", system-ui, sans-serif; font-weight: 800; letter-spacing: 0.01em; }
     :root { --bg:#0e1116; --panel:#161b22; --line:#262d36; --text:#e6edf3; --muted:#8b949e; --ok:#3fb950; --bad:#f85149; --accent:#58a6ff; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
     * { box-sizing: border-box; }
     body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
@@ -34,7 +36,7 @@
 </head>
 <body>
 <main>
-  <h1 style="display:flex;align-items:center;gap:10px"><img src="logo.svg" alt="" width="34" height="34" />Check a LogSeal proof</h1>
+  <h1 style="display:flex;align-items:center;gap:10px"><img src="logo.svg" alt="" width="34" height="34" /><span>Check a <span class="wordmark">LogSeal</span> proof</span></h1>
   <p class="muted">This page checks a line proof or an incident evidence package using only the blockchain. It does not contact LogSeal or the Registry, and the file never leaves your browser.</p>
 
   <section class="panel">
