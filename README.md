@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" alt="" width="72" height="72" />
+
 # LogSeal
 
 Security logs that nobody can quietly edit, and threat alerts that partners can check without seeing your logs.

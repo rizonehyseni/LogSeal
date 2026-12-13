@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="LogSeal">
+  <defs>
+    <!-- Eye, nostril, flipper and the log lines are cut out, so the mark works on any background. -->
+    <mask id="ls-body" maskUnits="userSpaceOnUse">
+      <rect width="64" height="64" fill="#fff"/>
+      <circle cx="41" cy="26" r="1.7" fill="#000"/>
+      <circle cx="46.5" cy="21.6" r="1.6" fill="#000"/>
+      <path d="M38 47c2 4 5 7 10 8" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round"/>
+    </mask>
+    <mask id="ls-block" maskUnits="userSpaceOnUse">
+      <rect width="64" height="64" fill="#fff"/>
+      <path d="M39 8.5h7M39 12.5h5" stroke="#000" stroke-width="2" stroke-linecap="round"/>
+    </mask>
+  </defs>
+  <rect x="35" y="3" width="15" height="15" rx="3" fill="#3b82f6" mask="url(#ls-block)"/>
+  <path d="M44 21c-5 0-9 3-10 8-2 10-11 17-23 19l-5-4 2 9c13 4 30 4 38-1 4-3 4-12 2-19-1-4-1-8-1-10 0-1-1-2-3-2z" fill="#8fa6bf" mask="url(#ls-body)"/>
+</svg>
