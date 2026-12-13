@@ -151,67 +151,64 @@ function renderSeals(seals) {
       .join("") || `<li><span></span><span class="muted">Nothing sealed yet.</span><span></span></li>`;
 }
 
-const pendingNote = () =>
-  report?.unsealedLines
-    ? ` ${plural(report.unsealedLines, "newer line")} ${report.unsealedLines === 1 ? "is" : "are"} not sealed yet and ${report.unsealedLines === 1 ? "was" : "were"} not checked.`
-    : "";
+
+// Integrity check: a neutral panel with a status chip, key figures and a
+// findings table. Colour is limited to the chips.
+function findingsFrom(r) {
+  const out = [];
+  const add = (severity, type, where, detail) => out.push({ severity, type, where, detail });
+  for (const b of r.batches) {
+    if (b.status === "record-altered") {
+      add("Critical", "Stored record rewritten", `Batch v${b.version}`, "The stored batch record no longer matches its on-chain checksum");
+      continue;
+    }
+    for (const l of b.lines) {
+      if (l.status === "modified") add("Critical", "Line modified", `Line ${l.seq}, batch v${b.version}`, "Content differs from its sealed fingerprint");
+      if (l.status === "deleted") add("Critical", "Line deleted", `Line ${l.seq}, batch v${b.version}`, "Sealed line is missing from the log file");
+      if (l.status === "inserted") add("Critical", "Line inserted", `Line ${l.seq}, batch v${b.version}`, "Line was never sealed in this batch");
+      if (l.status === "reordered") add("High", "Line out of order", `Line ${l.seq}, batch v${b.version}`, "Line was moved within the log file");
+    }
+    for (const u of b.unreadable) add("High", "Damaged line", `File line ${u.position}, batch v${b.version}`, "Not a valid log entry");
+    if (!b.chainLinkOk) add("Critical", "Chain link broken", `Batch v${b.version}`, "Does not name the checksum of the batch before it");
+  }
+  for (const g of r.gaps) {
+    add("High", "Sealing gap", g.beforeVersion === null ? `After batch v${g.afterVersion}` : `Batch v${g.afterVersion} to v${g.beforeVersion}`,
+      g.beforeVersion === null ? `No seal since ${time(g.from)} (${g.seconds} s)` : `No seal from ${time(g.from)} to ${time(g.to)} (${g.seconds} s)`);
+  }
+  const sealedDamage = r.batches.reduce((n, b) => n + b.unreadable.length, 0);
+  for (const u of r.unreadableLines.slice(sealedDamage)) add("High", "Damaged line", `File line ${u.position}`, "Not a valid log entry, after the last sealed batch");
+  return out;
+}
 
 function renderVerdict() {
   const el = $("verdict");
   if (!report) return (el.hidden = true);
   el.hidden = false;
-  const s = report.summary;
-  if (report.batches.length === 0) {
-    el.className = "verdict ok";
-    el.innerHTML = `<strong>Nothing sealed yet.</strong>`;
-    return;
-  }
-  if (s.tampered === 0 && s.unreadable === 0 && s.gaps === 0) {
-    const checked = report.batches.reduce((n, b) => n + b.lines.length, 0);
-    el.className = "verdict ok";
-    el.innerHTML = `<strong>All ${checked} sealed lines in ${s.intact} batches match the blockchain.</strong>
-      <div class="detail">Checked ${time(report.checkedAt)} against ${report.onChainVersions} on-chain versions of ${esc(short(report.streamTarId.split(":").pop(), 8))}.${pendingNote()}</div>`;
-    return;
-  }
-  const parts = [];
-  for (const b of report.batches.filter((x) => x.status !== "intact")) {
-    if (b.status === "record-altered") {
-      parts.push(`Batch ${b.version}: the stored record no longer matches its on-chain checksum. It was rewritten after sealing.`);
-    } else {
-      const mod = b.lines.filter((l) => l.status === "modified").map((l) => l.seq);
-      const del = b.lines.filter((l) => l.status === "deleted").map((l) => l.seq);
-      const ins = b.lines.filter((l) => l.status === "inserted").map((l) => l.seq);
-      const moved = b.lines.filter((l) => l.status === "reordered").map((l) => l.seq);
-      const bits = [];
-      if (mod.length) bits.push(`${lines(mod)} modified`);
-      if (del.length) bits.push(`${lines(del)} deleted`);
-      if (ins.length) bits.push(`${lines(ins)} inserted`);
-      if (moved.length) bits.push(`${lines(moved)} moved out of order`);
-      if (b.unreadable.length) bits.push(`${plural(b.unreadable.length, "damaged line")} in the file`);
-      if (!b.chainLinkOk) bits.push("chain link to previous batch broken");
-      parts.push(`Batch ${b.version}: ${bits.join(", ")}.`);
-    }
-  }
-  for (const g of report.gaps) {
-    parts.push(
-      g.beforeVersion === null
-        ? `Logging stopped: no seal since ${time(g.from)} (${g.seconds} s).`
-        : `Logging stopped: no seal between ${time(g.from)} and ${time(g.to)} (${g.seconds} s).`,
-    );
-  }
-  const sealedDamage = report.batches.reduce((n, b) => n + b.unreadable.length, 0);
-  if (s.unreadable > sealedDamage) parts.push(`${plural(s.unreadable - sealedDamage, "damaged line")} after the last sealed batch.`);
-  if (report.unsealedLines) parts.push(pendingNote().trim());
-  el.className = "verdict bad";
-  const headline = s.gaps
-    ? "A sealing gap was detected."
-    : s.tampered
-    ? `Tampering detected in ${s.tampered} of ${report.batches.length} batches.`
-    : s.unreadable
-      ? "Damaged lines found in the log file."
-      : "Logging was switched off.";
-  el.innerHTML = `<strong>${headline}</strong>
-    <div class="detail">${parts.map(esc).join("<br>")}</div>`;
+  const findings = findingsFrom(report);
+  const checked = report.batches.reduce((n, b) => n + b.lines.filter((l) => l.status !== "inserted").length, 0);
+  const chip = findings.length
+    ? `<span class="chip bad">${plural(findings.length, "finding")}</span>`
+    : report.batches.length
+      ? `<span class="chip ok">Verified</span>`
+      : `<span class="chip">Nothing sealed yet</span>`;
+  const stat = (value, label) => `<div class="stat"><span class="v">${value}</span><span class="l">${label}</span></div>`;
+  el.innerHTML = `
+    <div class="panel-head">
+      <div class="title-row"><h2>Integrity check</h2>${chip}</div>
+      <span class="muted small">Checked ${time(report.checkedAt)} against ${report.onChainVersions} on-chain versions of
+        <span class="mono">${esc(short((report.streamTarId ?? "").split(":").pop(), 8))}</span></span>
+    </div>
+    <div class="stats">
+      ${stat(checked, "lines checked")}
+      ${stat(report.batches.length, "batches")}
+      ${stat(findings.length, "findings")}
+      ${stat(report.unsealedLines, "awaiting seal")}
+    </div>
+    ${findings.length ? `<table class="findings">
+      <thead><tr><th>Severity</th><th>Finding</th><th>Where</th><th>Detail</th></tr></thead>
+      <tbody>${findings.map((f) => `<tr><td><span class="sev ${f.severity.toLowerCase()}">${f.severity}</span></td>
+        <td>${esc(f.type)}</td><td class="mono">${esc(f.where)}</td><td class="muted">${esc(f.detail)}</td></tr>`).join("")}</tbody>
+    </table>` : ""}`;
 }
 
 function renderAlerts(alerts) {
