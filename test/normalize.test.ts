@@ -4,8 +4,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { normalizeEvent } from "../src/normalize.js";
 
+// "Now" is a few minutes after the example events, so none of them is late.
+const NOW = Date.parse("2026-12-13T10:36:00Z");
 const ok = (raw: unknown, source?: string) => {
-  const n = normalizeEvent(raw, source);
+  const n = normalizeEvent(raw, source, NOW);
   assert.ok("entry" in n, "error" in n ? n.error : "");
   return n.entry;
 };
@@ -48,6 +50,26 @@ describe("SIEM event normalizer", () => {
     assert.equal(e.outcome, "info");
     assert.equal(e.ip, "unknown");
     assert.match(e.detail ?? "", /allow 0\.0\.0\.0\/0/);
+  });
+
+  test("duplicate delivery: same id or same event and time give the same key", () => {
+    const key = (raw: unknown, source = "sentinel") => (normalizeEvent(raw, source) as { key: string | null }).key;
+    const ev = { event_type: "failed_login", username: "admin", source_ip: "192.168.1.50", timestamp: "2026-12-13T10:30:00Z" };
+    assert.equal(key(ev), key({ ...ev }), "resent event, same fingerprint");
+    assert.notEqual(key(ev), key({ ...ev, timestamp: "2026-12-13T10:30:01Z" }), "a second attempt one second later is a new event");
+    assert.equal(key({ ...ev, event_id: "abc" }), key({ ...ev, event_id: "abc", timestamp: "2026-12-13T10:31:00Z" }), "the event id decides when present");
+    assert.notEqual(key({ ...ev, event_id: "abc" }), key({ ...ev, event_id: "abc" }, "splunk"), "ids are per source");
+    assert.equal(key({ event_type: "failed_login", username: "admin" }), null, "no id and no time: never merged");
+    assert.notEqual(key({ EventID: 4625, Account: "admin", TimeGenerated: "2026-12-13T10:30:00Z" }), key({ EventID: 4625, Account: "admin", TimeGenerated: "2026-12-13T10:30:05Z" }), "EventID is a type, not an id");
+  });
+
+  test("late events are flagged and marked in the detail", () => {
+    const now = Date.parse("2026-12-13T12:00:00Z");
+    const late = normalizeEvent({ event_type: "failed_login", username: "admin", timestamp: "2026-12-13T11:00:00Z" }, "sentinel", now) as { late: boolean; entry: { detail: string } };
+    const fresh = normalizeEvent({ event_type: "failed_login", username: "admin", timestamp: "2026-12-13T11:58:00Z" }, "sentinel", now) as { late: boolean };
+    assert.equal(late.late, true);
+    assert.match(late.entry.detail, /, late/);
+    assert.equal(fresh.late, false);
   });
 
   test("an event without a user or type is rejected with a reason", () => {

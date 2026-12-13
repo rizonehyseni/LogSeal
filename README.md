@@ -102,7 +102,9 @@ curl -X POST "http://localhost:3000/api/ingest?source=sentinel" \
   -d '{"event_type":"failed_login","username":"admin","source_ip":"192.168.1.50","timestamp":"2026-12-13T10:30:00Z"}'
 ```
 
-The response lists the sequence number of each accepted line and the reason for each rejected event. The line time is when LogSeal received the event, the moment it became protected; the original event time is kept in the line's detail. Without `INGEST_TOKEN`, the endpoint only works while LogSeal listens on this machine alone.
+The response lists the sequence number of each accepted line, the reason for each rejected event, and any duplicates.
+
+SIEM pipelines resend events, and send old ones late. A resent event is recognised by its own id (`event.id`, `EventRecordID`, `_id`, ...) or, without one, by its content and original time, and is answered with the line it already has, so nothing is logged twice and a retry cannot fake a brute-force attack. An event without an id or a time is never merged, because two identical failed logins can be two real attempts. LogSeal keeps arrival order: a late event cannot be inserted into a batch that is already sealed without breaking the tamper evidence. Events more than 10 minutes old are sealed and marked `late`, but skip live detection, so a backlog re-sent after an outage does not look like an attack happening now. The list of delivered events is kept in memory (the last 50,000) and starts empty after a restart. The line time is when LogSeal received the event, the moment it became protected; the original event time is kept in the line's detail. Without `INGEST_TOKEN`, the endpoint only works while LogSeal listens on this machine alone.
 
 Where to take events from matters. LogSeal protects what it receives: events forwarded from the original sources, in parallel with the SIEM, give stronger evidence than events exported from the SIEM after processing. Connectors that stream from Sentinel (Event Hubs), Splunk (HEC forwarding) or Elastic (Logstash) are the next step; they only need to post to this endpoint.
 

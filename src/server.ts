@@ -83,6 +83,10 @@ app.get("/api/alerts", (_req, res) => {
 // source. One event, a list, or {"events": [...]}. Each is normalised and goes
 // through the same engine as the SSH reader: detection, batching, sealing.
 const loopback = ["127.0.0.1", "::1", "localhost"].includes(config.host);
+// Events already received, by delivery key: a SIEM that resends an event gets
+// the line it already has. Bounded; the oldest keys are forgotten first.
+const delivered = new Map<string, number>();
+const DELIVERED_MAX = 50_000;
 function ingestAllowed(req: Request): boolean {
   if (!config.ingestToken) return loopback;
   const given = Buffer.from((req.get("authorization") ?? "").replace(/^Bearer\s+/i, ""));
@@ -99,16 +103,23 @@ app.post("/api/ingest", (req, res) => {
   const events = Array.isArray(body) ? body : Array.isArray((body as { events?: unknown })?.events) ? (body as { events: unknown[] }).events : [body];
   if (events.length > 500) return res.status(413).json({ error: "At most 500 events per request." });
   const source = String(req.query.source ?? req.get("x-logseal-source") ?? "siem");
-  const accepted: { index: number; seq: number }[] = [];
+  const accepted: { index: number; seq: number; late?: true }[] = [];
+  const duplicates: { index: number; seq: number }[] = [];
   const rejected: { index: number; error: string }[] = [];
   events.forEach((raw, index) => {
     const n = normalizeEvent(raw, source);
     if ("error" in n) return void rejected.push({ index, error: n.error });
-    const entry = recordEvent(n.entry);
-    if (entry) accepted.push({ index, seq: entry.seq });
-    else rejected.push({ index, error: "logging is stopped" });
+    const seen = n.key ? delivered.get(n.key) : undefined;
+    if (seen !== undefined) return void duplicates.push({ index, seq: seen });
+    const entry = recordEvent(n.entry, { detect: !n.late });
+    if (!entry) return void rejected.push({ index, error: "logging is stopped" });
+    if (n.key) {
+      delivered.set(n.key, entry.seq);
+      if (delivered.size > DELIVERED_MAX) delivered.delete(delivered.keys().next().value!);
+    }
+    accepted.push(n.late ? { index, seq: entry.seq, late: true } : { index, seq: entry.seq });
   });
-  res.status(accepted.length ? 202 : 400).json({ accepted, rejected });
+  res.status(accepted.length || duplicates.length ? 202 : 400).json({ accepted, duplicates, rejected });
 });
 
 // Risk signals with no alert for their IP (signals of an alert are on the alert).
@@ -209,6 +220,7 @@ app.post("/api/reset", demoOnly, (_req, res) => {
   resetStream();
   resetDetector();
   resetMonitor();
+  delivered.clear();
   res.json({ reset: true });
 });
 

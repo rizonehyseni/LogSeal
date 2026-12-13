@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { LogEntry } from "./logstore.js";
 
 // Normalizer for events from a SIEM or log pipeline (Microsoft Sentinel,
@@ -15,7 +16,12 @@ const FIELDS = {
   ip: ["source_ip", "source.ip", "src_ip", "client.ip", "IpAddress", "IPAddress", "ClientIP", "CallerIpAddress", "src", "ip"],
   time: ["timestamp", "TimeGenerated", "@timestamp", "_time", "time", "EventTime"],
   detail: ["message", "detail", "description", "Description", "_raw"],
+  // The event's own identifier, for deduplication. Not "EventID": in Windows
+  // logs that is the event type (4625), shared by every failed logon.
+  id: ["event.id", "event_id", "eventId", "EventRecordID", "SystemEventID", "_id", "_cd", "id", "uuid"],
 };
+
+const LATE_MS = 10 * 60_000; // older than this: sealed, but not run through live detection
 
 // Known event names and Windows security event ids, mapped to LogSeal events.
 const EVENTS: [RegExp, string, NormalizedEvent["outcome"]][] = [
@@ -54,7 +60,15 @@ function sentinelResult(r: Record<string, unknown>): NormalizedEvent["outcome"] 
 }
 
 /** One SIEM event to a LogSeal log entry, or an error saying what is missing. */
-export function normalizeEvent(raw: unknown, source = "siem"): { entry: NormalizedEvent } | { error: string } {
+export interface Normalized {
+  entry: NormalizedEvent;
+  // Same key = same event delivered twice. Null when the event has neither an
+  // id nor a time: two identical failed logins may then be two real events.
+  key: string | null;
+  late: boolean; // original time more than 10 minutes before arrival
+}
+
+export function normalizeEvent(raw: unknown, source = "siem", now = Date.now()): Normalized | { error: string } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { error: "an event must be a JSON object" };
   const r = raw as Record<string, unknown>;
   const name = pick(r, FIELDS.event);
@@ -67,9 +81,19 @@ export function normalizeEvent(raw: unknown, source = "siem"): { entry: Normaliz
   const outcome = sentinelResult(r) ?? outcomeOf(pick(r, FIELDS.outcome)) ?? (known ? known[2] : "info");
   const time = pick(r, FIELDS.time);
   const message = pick(r, FIELDS.detail);
-  const detail = [`via ${clean(source, 30)}`, time ? `event time ${clean(time, 40)}` : "", message ? clean(message, 200) : ""].filter(Boolean).join(", ");
+  const eventTime = time ? Date.parse(time) : NaN;
+  const late = Number.isFinite(eventTime) && now - eventTime > LATE_MS;
+  const detail = [`via ${clean(source, 30)}`, time ? `event time ${clean(time, 40)}` : "", late ? "late" : "", message ? clean(message, 200) : ""].filter(Boolean).join(", ");
+  const id = pick(r, FIELDS.id);
+  const key = id
+    ? `${source}:id:${id}`
+    : time
+      ? `${source}:fp:${createHash("sha256").update(JSON.stringify([name, user, pick(r, FIELDS.ip) ?? "", time, message ?? "", pick(r, FIELDS.outcome) ?? "", r.ResultType ?? ""])).digest("hex")}`
+      : null;
 
   return {
+    key,
+    late,
     entry: {
       event,
       outcome,
