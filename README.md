@@ -6,6 +6,10 @@
 </p>
 
 <p align="center">
+  <img alt="1st place, BlockJump Open Innovation Challenges 2026" src="https://img.shields.io/badge/%F0%9F%8F%86%201st%20place-BlockJump%20Open%20Innovation%20Challenges%202026-d4a017?style=for-the-badge" />
+</p>
+
+<p align="center">
   <b>Security logs that nobody can quietly edit, and threat alerts that partners can check without seeing your logs.</b>
 </p>
 
@@ -32,6 +36,8 @@
 LogSeal seals every batch of security log lines as a version of a Tokenised Asset Record (TAR) through the Compellio Registry API. A verifier reads the checksums straight from each TAR's smart contract and names every line that was changed, deleted or inserted after sealing. When LogSeal detects a brute-force attack, it publishes a STIX 2.1 indicator through BCBCTI, and the indicator points to the sealed log lines that prove it.
 
 **[Watch the 2-minute demo video](https://drive.google.com/file/d/1nlaMkckYj95eELAtY-yiwbC3NI_lVNVv/view?usp=sharing)** &nbsp;&middot;&nbsp; **[Read the report (PDF)](https://drive.google.com/file/d/10lKDNnRcatG4bM4-CvnOSFMqwE3BMmnm/view?usp=sharing)**
+
+> 🏆 **Winning project: LogSeal won first place at the BlockJump Open Innovation Challenges 2026 (Challenge 3: Cybersecurity).**
 
 Built for the BlockJump Open Innovation Challenges 2026, Challenge 3: Cybersecurity, by team Snack Overflow (Rizonë Hyseni, Siona Mustafa). It uses the [Compellio Registry API](https://github.com/compellio/DCAP.Web) and [BCBCTI](https://github.com/compellio/bcbcti).
 
