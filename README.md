@@ -507,6 +507,10 @@ docker-compose.yml
 
 </details>
 
+## Team
+
+Snack Overflow: Rizonë Hyseni and Siona Mustafa.
+
 ## License
 
 MIT
